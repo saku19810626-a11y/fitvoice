@@ -1,0 +1,6 @@
+{
+  "name": "FITVOICE - 音声読み上げ＆タイマー付き筋トレ管理",
+  "description": "回数の音声読み上げとインターバルタイマー、自動ペースメーカ機能を備えた筋トレ記録・ワークアウト管理アプリ。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

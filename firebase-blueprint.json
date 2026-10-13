@@ -1,0 +1,40 @@
+{
+  "entities": {
+    "Routine": {
+      "title": "Routine",
+      "description": "User exercise routine with custom items",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "items": { "type": "array" },
+        "syncKey": { "type": "string" },
+        "updatedAt": { "type": "number" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "name", "items"]
+    },
+    "SyncGroup": {
+      "title": "SyncGroup",
+      "description": "Group of custom routines synced in real-time between devices",
+      "type": "object",
+      "properties": {
+        "syncKey": { "type": "string" },
+        "updatedAt": { "type": "number" },
+        "routines": { "type": "array" }
+      },
+      "required": ["syncKey", "updatedAt", "routines"]
+    }
+  },
+  "firestore": {
+    "/sync_routines/{syncKey}": {
+      "schema": "SyncGroup",
+      "description": "Synchronized collection document containing user routines"
+    },
+    "/sync_routines/{syncKey}/routines/{routineId}": {
+      "schema": "Routine",
+      "description": "Custom routines synced in real-time across PC and smartphone using syncKey"
+    }
+  }
+}

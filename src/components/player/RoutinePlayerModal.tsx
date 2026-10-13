@@ -1,0 +1,918 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  X,
+  Play,
+  Pause,
+  SkipForward,
+  SkipBack,
+  RotateCcw,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  Trophy,
+  ArrowRightLeft,
+  Timer,
+  Hash,
+  Layers,
+  Gauge,
+  Clock,
+  Smartphone,
+} from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { CustomRoutine, RoutineExerciseItem, VoiceSettings, SideType } from '../../types';
+import {
+  audioEngine,
+  resolveRoutineVoiceSettings,
+  getRoutineVoiceInfo,
+} from '../../utils/audioEngine';
+
+interface RoutinePlayerModalProps {
+  routine: CustomRoutine | null;
+  voiceSettings: VoiceSettings;
+  isOpen: boolean;
+  onClose: () => void;
+  onOpenSmartphoneVoiceGuide?: () => void;
+}
+
+type PlayerPhase = 'prep' | 'active' | 'side_switch' | 'rest' | 'finished';
+
+export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
+  routine,
+  voiceSettings,
+  isOpen,
+  onClose,
+  onOpenSmartphoneVoiceGuide,
+}) => {
+  // Resolve effective voice settings for this specific routine
+  const effectiveVoiceSettings = useMemo<VoiceSettings>(() => {
+    return resolveRoutineVoiceSettings(voiceSettings, routine?.voice);
+  }, [voiceSettings, routine]);
+
+  const voiceInfo = useMemo(() => {
+    return getRoutineVoiceInfo(routine?.voice, voiceSettings);
+  }, [routine, voiceSettings]);
+
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [currentSet, setCurrentSet] = useState(1);
+  const [currentSide, setCurrentSide] = useState<'single' | 'first' | 'second'>('single');
+  const [phase, setPhase] = useState<PlayerPhase>('prep');
+
+  // Timers and Reps
+  const [remainingSeconds, setRemainingSeconds] = useState(3);
+  const [currentReps, setCurrentReps] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const [liveRepPace, setLiveRepPace] = useState(3.0);
+
+  const timerRef = useRef<number | null>(null);
+  const announcedRefs = useRef<Set<string>>(new Set());
+  const isCompletingRef = useRef<boolean>(false);
+
+  // Reset when routine or modal opens
+  useEffect(() => {
+    if (!isOpen || !routine || routine.items.length === 0) return;
+
+    audioEngine.unlockAudio();
+
+    if (effectiveVoiceSettings.keepScreenAwake) {
+      audioEngine.enableWakeLock();
+    }
+
+    isCompletingRef.current = false;
+    setCurrentIndex(0);
+    setCurrentSet(1);
+    startItem(0, 1, routine.items[0]);
+
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      audioEngine.releaseWakeLock();
+      audioEngine.stopSpeaking();
+    };
+  }, [isOpen, routine]);
+
+  const currentItem: RoutineExerciseItem | undefined = routine?.items[currentIndex];
+
+  const nextExercise =
+    currentItem && currentSet < (currentItem.sets || 1)
+      ? currentItem
+      : routine && currentIndex + 1 < routine.items.length
+      ? routine.items[currentIndex + 1]
+      : null;
+
+  const getSideNotice = (sideType: SideType) => {
+    if (sideType === 'left_right') return '左右';
+    if (sideType === 'front_back') return '前後';
+    return '';
+  };
+
+  const startItem = (itemIdx: number, setNum: number, item: RoutineExerciseItem) => {
+    if (timerRef.current) clearInterval(timerRef.current);
+
+    setCurrentIndex(itemIdx);
+    setCurrentSet(setNum);
+    setLiveRepPace(item.secondsPerRep || 3.0);
+    const initialSide = item.sideType !== 'none' ? 'first' : 'single';
+    setCurrentSide(initialSide);
+    setPhase('prep');
+
+    // Use configurable preparation countdown (default 5s) so speech finishes well before start
+    const prepSec = effectiveVoiceSettings.prepCountdownSeconds ?? 5;
+    setRemainingSeconds(prepSec);
+    setCurrentReps(0);
+    setIsPaused(false);
+    announcedRefs.current.clear();
+
+    const totalSets = item.sets || 1;
+    const setNotice = totalSets > 1 ? `第${setNum}セット、` : '';
+    const detail =
+      item.type === 'time'
+        ? `${item.durationSeconds}秒`
+        : `${item.targetReps}回`;
+
+    // Crisp, fast-paced prompt that finishes in under 2 seconds:
+    audioEngine.speak(
+      `「${item.name}」${setNotice}${detail}。構えて`,
+      effectiveVoiceSettings,
+      true
+    );
+  };
+
+  // Main Timer / Pacer Loop
+  useEffect(() => {
+    if (!isOpen || !currentItem || isPaused || phase === 'finished') {
+      if (timerRef.current) clearInterval(timerRef.current);
+      return;
+    }
+
+    timerRef.current = window.setInterval(() => {
+      // 1. Preparation Phase (3, 2, 1)
+      if (phase === 'prep') {
+        setRemainingSeconds((prev) => {
+          if (prev <= 1) {
+            audioEngine.stopSpeaking();
+            audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume);
+            audioEngine.speak('スタート！', effectiveVoiceSettings, true);
+
+            // Move to active phase
+            setPhase('active');
+            if (currentItem.type === 'time') {
+              return currentItem.durationSeconds;
+            } else {
+              setCurrentReps(0);
+              return 0;
+            }
+          }
+          audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
+          return prev - 1;
+        });
+      }
+
+      // 2. Active Time Keep Phase
+      else if (phase === 'active' && currentItem.type === 'time') {
+        setRemainingSeconds((prev) => {
+          const next = prev - 1;
+
+          // Halfway announcement
+          const half = Math.floor(currentItem.durationSeconds / 2);
+          if (next === half && !announcedRefs.current.has('half')) {
+            announcedRefs.current.add('half');
+            if (effectiveVoiceSettings.announceMilestones) {
+              audioEngine.speak('半分経過', effectiveVoiceSettings, false);
+            }
+          }
+
+          // 10 seconds remaining
+          if (next === 10 && !announcedRefs.current.has('10sec') && currentItem.durationSeconds > 18) {
+            announcedRefs.current.add('10sec');
+            if (effectiveVoiceSettings.announceMilestones) {
+              audioEngine.speak('残り10秒', effectiveVoiceSettings, false);
+            }
+          }
+
+          // 3, 2, 1 countdown
+          if (next <= 3 && next >= 1) {
+            audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
+            if (effectiveVoiceSettings.announceMilestones) {
+              audioEngine.speak(String(next), effectiveVoiceSettings, false);
+            }
+          }
+
+          // Side 1 completed -> Check if there is side 2
+          if (next <= 0) {
+            audioEngine.playCompleteChime(effectiveVoiceSettings.soundVolume);
+
+            if (currentItem.sideType !== 'none' && currentSide === 'first') {
+              setCurrentSide('second');
+              setPhase('side_switch');
+              announcedRefs.current.clear();
+
+              const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
+              audioEngine.speak(`${sideWord}。構えて`, effectiveVoiceSettings, true);
+
+              const switchSec =
+                currentItem.sideSwitchSeconds ??
+                effectiveVoiceSettings.defaultSideSwitchSeconds ??
+                5;
+              return switchSec;
+            } else {
+              // Current set complete
+              handleSetComplete(currentItem);
+              return 0;
+            }
+          }
+
+          return next;
+        });
+      }
+
+      // 3. Side Switch countdown (左右 or 前後)
+      else if (phase === 'side_switch') {
+        setRemainingSeconds((prev) => {
+          if (prev <= 1) {
+            audioEngine.stopSpeaking();
+            audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume);
+            const call = currentItem.sideType === 'front_back' ? 'スタート！' : 'スタート！';
+            audioEngine.speak(call, effectiveVoiceSettings, true);
+            setPhase('active');
+            if (currentItem.type === 'time') {
+              return currentItem.durationSeconds;
+            } else {
+              setCurrentReps(0);
+              return 0;
+            }
+          }
+          audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
+          return prev - 1;
+        });
+      }
+
+      // 4. Rest interval between sets or items
+      else if (phase === 'rest') {
+        setRemainingSeconds((prev) => {
+          const next = prev - 1;
+          const totalSets = currentItem.sets || 1;
+          const hasMoreSets = currentSet < totalSets;
+          const nextItem =
+            hasMoreSets
+              ? currentItem
+              : routine && currentIndex + 1 < routine.items.length
+              ? routine.items[currentIndex + 1]
+              : null;
+          const fullDuration = hasMoreSets
+            ? currentItem.restSeconds
+            : (currentItem.intervalToNextSeconds ?? currentItem.restSeconds ?? 5);
+
+          // Mid-rest announcement if interval is 8 seconds or longer
+          if (
+            fullDuration >= 8 &&
+            next === Math.floor(fullDuration / 2) &&
+            !announcedRefs.current.has('rest_half')
+          ) {
+            announcedRefs.current.add('rest_half');
+            if (nextItem && (effectiveVoiceSettings.announceNextExerciseInRest !== false)) {
+              const label =
+                hasMoreSets
+                  ? `次は第${currentSet + 1}セット`
+                  : `次は「${nextItem.name}」`;
+              audioEngine.speak(label, effectiveVoiceSettings, false);
+            }
+          }
+
+          if (next <= 3 && next >= 1) {
+            audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
+          }
+
+          if (next <= 0) {
+            audioEngine.stopSpeaking();
+            // Check if there are more sets for this item
+            if (currentSet < totalSets) {
+              startItem(currentIndex, currentSet + 1, currentItem);
+            } else {
+              // Advance to next item
+              const nextIdx = currentIndex + 1;
+              if (routine && nextIdx < routine.items.length) {
+                startItem(nextIdx, 1, routine.items[nextIdx]);
+              } else {
+                handleRoutineComplete();
+              }
+            }
+            return 0;
+          }
+
+          return next;
+        });
+      }
+    }, 1000);
+
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [isOpen, currentItem, phase, currentSide, isPaused, currentSet, currentIndex, routine, effectiveVoiceSettings]);
+
+  // Handle Reps pacing in active mode
+  useEffect(() => {
+    if (!isOpen || !currentItem || currentItem.type !== 'reps' || phase !== 'active' || isPaused) {
+      return;
+    }
+
+    const paceMs = (liveRepPace || currentItem.secondsPerRep || 3.0) * 1000;
+    const repTimer = window.setInterval(() => {
+      setCurrentReps((prev) => {
+        const next = prev + 1;
+        audioEngine.speakRepCount(next, currentItem.targetReps, effectiveVoiceSettings);
+
+        if (next >= currentItem.targetReps) {
+          clearInterval(repTimer);
+          audioEngine.playCompleteChime(effectiveVoiceSettings.soundVolume);
+
+          // Check if there is side 2
+          if (currentItem.sideType !== 'none' && currentSide === 'first') {
+            setCurrentSide('second');
+            setPhase('side_switch');
+            announcedRefs.current.clear();
+            const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
+            audioEngine.speak(`${sideWord}。構えて`, effectiveVoiceSettings, true);
+            const switchSec =
+              currentItem.sideSwitchSeconds ??
+              effectiveVoiceSettings.defaultSideSwitchSeconds ??
+              5;
+            setRemainingSeconds(switchSec);
+          } else {
+            handleSetComplete(currentItem);
+          }
+        }
+        return next;
+      });
+    }, paceMs);
+
+    return () => clearInterval(repTimer);
+  }, [isOpen, currentItem, phase, currentSide, isPaused, currentSet, liveRepPace, effectiveVoiceSettings]);
+
+  // Handle set completion (either go to next set or next item or finish)
+  const handleSetComplete = (item: RoutineExerciseItem) => {
+    const totalSets = item.sets || 1;
+    const hasMoreSets = currentSet < totalSets;
+    const nextIdx = currentIndex + 1;
+    const hasMoreItems = routine && nextIdx < routine.items.length;
+
+    // IF THIS IS THE VERY LAST EXERCISE OF THE ENTIRE ROUTINE:
+    if (!hasMoreSets && !hasMoreItems) {
+      if (isCompletingRef.current) return;
+      isCompletingRef.current = true;
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      handleRoutineComplete();
+      return;
+    }
+
+    const intervalSec = hasMoreSets
+      ? item.restSeconds
+      : (item.intervalToNextSeconds ?? item.restSeconds ?? 5);
+
+    if (intervalSec > 0) {
+      setPhase('rest');
+      setRemainingSeconds(intervalSec);
+      announcedRefs.current.clear();
+
+      if (hasMoreSets) {
+        audioEngine.speak(
+          `第${currentSet + 1}セット準備。${intervalSec}秒休憩`,
+          effectiveVoiceSettings,
+          true
+        );
+      } else if (hasMoreItems && routine) {
+        const nextItem = routine.items[nextIdx];
+        audioEngine.speak(
+          `次は「${nextItem.name}」。${intervalSec}秒インターバル`,
+          effectiveVoiceSettings,
+          true
+        );
+      }
+    } else {
+      if (hasMoreSets) {
+        startItem(currentIndex, currentSet + 1, item);
+      } else if (hasMoreItems && routine) {
+        startItem(nextIdx, 1, routine.items[nextIdx]);
+      } else {
+        handleRoutineComplete();
+      }
+    }
+  };
+
+  const handleRoutineComplete = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    setPhase('finished');
+    audioEngine.stopSpeaking();
+
+    // 1. Play triumphant workout completion fanfare to elevate sense of accomplishment
+    if (effectiveVoiceSettings.soundEffects !== false) {
+      audioEngine.playWorkoutCompleteSound(effectiveVoiceSettings.soundVolume);
+    }
+
+    // 2. Confetti explosion
+    confetti({
+      particleCount: 110,
+      spread: 75,
+      origin: { y: 0.6 },
+    });
+
+    // 3. Voice announcement after fanfare chord rings out cleanly
+    const routineName = routine?.name || 'メニュー';
+    window.setTimeout(() => {
+      audioEngine.speak(`「${routineName}」完了！素晴らしい達成です、お疲れ様でした！`, effectiveVoiceSettings, true);
+    }, 750);
+  };
+
+  if (!isOpen || !routine || !currentItem) return null;
+
+  // Manual tap increment for reps mode
+  const handleManualRepTap = () => {
+    if (currentItem.type !== 'reps' || phase !== 'active') return;
+    const next = currentReps + 1;
+    setCurrentReps(next);
+    audioEngine.speakRepCount(next, currentItem.targetReps, effectiveVoiceSettings);
+
+    if (next >= currentItem.targetReps) {
+      audioEngine.playCompleteChime(effectiveVoiceSettings.soundVolume);
+      if (currentItem.sideType !== 'none' && currentSide === 'first') {
+        setCurrentSide('second');
+        setPhase('side_switch');
+        announcedRefs.current.clear();
+        const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
+        audioEngine.speak(`${sideWord}。構えて`, effectiveVoiceSettings, true);
+        const switchSec =
+          currentItem.sideSwitchSeconds ??
+          effectiveVoiceSettings.defaultSideSwitchSeconds ??
+          5;
+        setRemainingSeconds(switchSec);
+      } else {
+        handleSetComplete(currentItem);
+      }
+    }
+  };
+
+  const togglePause = () => {
+    setIsPaused(!isPaused);
+    if (!isPaused) {
+      audioEngine.speak('一時停止', effectiveVoiceSettings);
+    } else {
+      audioEngine.speak('再開', effectiveVoiceSettings);
+    }
+  };
+
+  const skipNext = () => {
+    const totalSets = currentItem.sets || 1;
+    if (currentSet < totalSets) {
+      startItem(currentIndex, currentSet + 1, currentItem);
+    } else {
+      const nextIdx = currentIndex + 1;
+      if (nextIdx < routine.items.length) {
+        startItem(nextIdx, 1, routine.items[nextIdx]);
+      } else {
+        handleRoutineComplete();
+      }
+    }
+  };
+
+  const skipPrev = () => {
+    if (currentSet > 1) {
+      startItem(currentIndex, currentSet - 1, currentItem);
+    } else if (currentIndex > 0) {
+      const prevItem = routine.items[currentIndex - 1];
+      startItem(currentIndex - 1, prevItem.sets || 1, prevItem);
+    } else {
+      startItem(0, 1, routine.items[0]);
+    }
+  };
+
+  const addTime = (delta: number) => {
+    setRemainingSeconds((prev) => Math.max(1, prev + delta));
+    audioEngine.vibrate(30);
+  };
+
+  // Progress metrics
+  const totalItems = routine.items.length;
+  const totalSets = currentItem.sets || 1;
+  const progressRatio = totalItems > 0 ? ((currentIndex + (phase === 'finished' ? 1 : 0)) / totalItems) * 100 : 0;
+
+  // Label for direction
+  const getSideBadgeLabel = () => {
+    if (currentItem.sideType === 'front_back') {
+      return currentSide === 'first' ? '【 前側 】' : '【 後側 】';
+    }
+    if (currentItem.sideType === 'left_right') {
+      return currentSide === 'first' ? '【 右側 】' : '【 左側 】';
+    }
+    return null;
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-950 flex flex-col justify-between px-4 sm:px-5 select-none"
+      style={{
+        paddingTop: 'max(env(safe-area-inset-top, 0px), 16px)',
+        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 16px)',
+      }}
+    >
+      {/* Top Header Bar */}
+      <div className="w-full max-w-md mx-auto flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
+            {currentIndex + 1}/{totalItems}
+          </div>
+          <div>
+            <div className="text-xs font-bold text-white truncate max-w-[180px]">
+              {routine.name}
+            </div>
+            <div className="text-[10px] text-emerald-400 font-mono flex items-center gap-1.5 flex-wrap">
+              <span>{currentIndex + 1}種目目</span>
+              {totalSets > 1 && <span>· セット {currentSet}/{totalSets}</span>}
+              <span className="text-slate-500">·</span>
+              <span className="text-slate-300 font-sans flex items-center gap-1">
+                <Volume2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                <span className="truncate max-w-[110px]">{voiceInfo.name}</span>
+                <span className={`text-[9px] px-1 py-0.2 rounded font-bold ${
+                  voiceInfo.isCustom ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                }`}>
+                  {voiceInfo.badge}
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {onOpenSmartphoneVoiceGuide && (
+            <button
+              type="button"
+              onClick={onOpenSmartphoneVoiceGuide}
+              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-emerald-400 hover:text-emerald-300 transition-colors flex items-center gap-1 text-xs"
+              title="スマホ音声ガイダンス・テスト"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden sm:inline text-[10px] font-bold">音声ガイド</span>
+            </button>
+          )}
+
+          <button
+            onClick={onClose}
+            className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-900"
+            aria-label="終了"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Progress Bar */}
+      <div className="w-full max-w-md mx-auto h-1.5 bg-slate-900 rounded-full overflow-hidden my-2">
+        <div
+          className="h-full bg-emerald-500 transition-all duration-300"
+          style={{ width: `${progressRatio}%` }}
+        />
+      </div>
+
+      {/* Center Main Stage */}
+      <div className="w-full max-w-md mx-auto flex-1 flex flex-col items-center justify-center text-center my-auto">
+        {phase === 'finished' ? (
+          <div className="space-y-4 py-8 animate-fade-in">
+            <div className="relative w-20 h-20 rounded-3xl bg-gradient-to-tr from-emerald-500/30 to-amber-400/20 text-emerald-400 mx-auto flex items-center justify-center shadow-xl shadow-emerald-500/25 border border-emerald-500/30">
+              <Trophy className="w-10 h-10 text-amber-300 drop-shadow-md animate-bounce" />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[11px] font-bold tracking-widest text-emerald-400 uppercase bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
+                WORKOUT COMPLETE
+              </span>
+              <h2 className="text-2xl font-black text-white pt-1">ワークアウト完了！</h2>
+            </div>
+            <p className="text-xs text-slate-300 max-w-xs mx-auto leading-relaxed">
+              素晴らしい集中力でした！全ての種目をやり遂げ、体がしっかりと整いました。
+            </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2 max-w-xs mx-auto w-full">
+              <button
+                type="button"
+                onClick={() => {
+                  audioEngine.playWorkoutCompleteSound(voiceSettings.soundVolume);
+                  confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
+                }}
+                className="w-full sm:w-auto flex-1 h-11 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-750 font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95 shadow-md"
+                title="達成完了ファンファーレをもう一度再生"
+              >
+                <Sparkles className="w-4 h-4 text-amber-400" />
+                <span>完了音を再生</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full sm:w-auto flex-1 h-11 px-6 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 hover:bg-emerald-400 active:scale-95 transition-transform flex items-center justify-center"
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Status Phase Kicker */}
+            <div className="mb-2 flex items-center justify-center gap-2">
+              {phase === 'prep' && (
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full animate-pulse">
+                  構えてください (3秒)
+                </span>
+              )}
+              {phase === 'active' && (
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full">
+                  {currentItem.type === 'time' ? 'キープ中 (HOLD)' : '動作中 (REPS)'}
+                </span>
+              )}
+              {phase === 'side_switch' && (
+                <span className="text-xs font-bold uppercase tracking-wider text-cyan-400 bg-cyan-500/10 px-3 py-1 rounded-full animate-pulse flex items-center gap-1 mx-auto w-fit">
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                  <span>
+                    {currentItem.sideType === 'front_back' ? '前後交代！' : '反対側へ交代！'}
+                  </span>
+                </span>
+              )}
+              {phase === 'rest' && (
+                <span className="text-xs font-bold uppercase tracking-wider text-blue-400 bg-blue-500/10 px-3 py-1 rounded-full">
+                  {currentSet < totalSets ? `第${currentSet}セット完了 休憩` : '次の種目への移行インターバル'}
+                </span>
+              )}
+
+              {/* Set indicator tag */}
+              {totalSets > 1 && phase !== 'rest' && (
+                <span className="text-xs font-bold text-emerald-300 bg-emerald-500/15 px-2.5 py-1 rounded-full font-mono">
+                  Set {currentSet}/{totalSets}
+                </span>
+              )}
+            </div>
+
+            {/* Exercise Name */}
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight px-4">
+              {phase === 'rest'
+                ? nextExercise
+                  ? currentSet < totalSets
+                    ? `${currentItem.name} (第${currentSet + 1}セットへ)`
+                    : `次は「${nextExercise.name}」`
+                  : '全メニュー完了'
+                : currentItem.name}
+            </h2>
+
+            {/* Next exercise preview card during rest */}
+            {phase === 'rest' && nextExercise && (
+              <div className="mt-2.5 px-3.5 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2 max-w-sm mx-auto shadow-sm">
+                <div className="flex items-center gap-2 min-w-0 text-left">
+                  <Volume2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-emerald-400 font-semibold truncate">
+                      {currentSet < totalSets ? '次のセット:' : '次の種目:'}
+                    </div>
+                    <div className="text-xs font-bold text-white flex items-center gap-1.5 truncate">
+                      <span className="truncate">{nextExercise.name}</span>
+                      <span className="font-mono text-emerald-300 text-[11px] shrink-0">
+                        ({nextExercise.type === 'time' ? `${nextExercise.durationSeconds}秒` : `${nextExercise.targetReps}回`}
+                        {nextExercise.sideType === 'left_right' ? '・左右' : nextExercise.sideType === 'front_back' ? '・前後' : ''})
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sideNotice = getSideNotice(nextExercise.sideType);
+                    const detail =
+                      nextExercise.type === 'time'
+                        ? `${nextExercise.durationSeconds}秒キープ`
+                        : `${nextExercise.targetReps}回`;
+                    audioEngine.speak(`次は「${nextExercise.name}」${sideNotice}、${detail}です`, effectiveVoiceSettings);
+                  }}
+                  className="p-1.5 rounded-lg hover:bg-emerald-500/20 text-emerald-300 active:scale-95 shrink-0 flex items-center gap-1 text-[10px] border border-emerald-500/20"
+                  title="もう一度音声で読み上げる"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>再読上</span>
+                </button>
+              </div>
+            )}
+
+            {/* Side Indicator Badge (左右 or 前後) */}
+            {currentItem.sideType !== 'none' && phase !== 'rest' && (
+              <div className="mt-1 text-xs font-bold text-amber-300 flex items-center justify-center gap-1">
+                <span>{getSideBadgeLabel()}</span>
+              </div>
+            )}
+
+            {currentItem.notes && phase === 'active' && (
+              <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
+                {currentItem.notes}
+              </p>
+            )}
+
+            {/* Big Digit Visuals */}
+            <div
+              onClick={currentItem.type === 'reps' && phase === 'active' ? handleManualRepTap : undefined}
+              className={`my-5 w-60 h-60 sm:w-64 sm:h-64 rounded-3xl flex flex-col items-center justify-center border transition-all ${
+                currentItem.type === 'reps' && phase === 'active'
+                  ? 'cursor-pointer bg-slate-900/90 hover:bg-slate-850 active:scale-98 border-emerald-500/40'
+                  : 'bg-slate-900/60 border-slate-800'
+              }`}
+            >
+              {currentItem.type === 'time' || phase === 'prep' || phase === 'side_switch' || phase === 'rest' ? (
+                <>
+                  <div className="font-mono text-7xl font-black text-white tracking-tight tabular-nums">
+                    {remainingSeconds}
+                    <span className="text-2xl font-sans text-slate-400 font-medium ml-1">秒</span>
+                  </div>
+                  <div className="text-xs text-slate-400 font-medium mt-1">
+                    {phase === 'prep'
+                      ? '開始まで'
+                      : phase === 'side_switch'
+                      ? currentItem.sideType === 'front_back' ? '前後の交代時間' : '左右の交代時間'
+                      : phase === 'rest'
+                      ? nextExercise ? `休憩残り（次は「${nextExercise.name}」）` : '休憩残り'
+                      : 'キープ残り時間'}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="font-mono text-7xl font-black text-white tracking-tight tabular-nums">
+                    {currentReps}
+                    <span className="text-2xl font-sans text-slate-400 font-medium ml-1">
+                      / {currentItem.targetReps}
+                    </span>
+                  </div>
+                  <div className="text-xs text-emerald-400 font-medium mt-2 flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                    <span>画面タップで+1＆音声読み上げ</span>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Fine adjust for time */}
+            {phase === 'active' && currentItem.type === 'time' && (
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  onClick={() => addTime(-5)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-800 active:scale-95"
+                >
+                  -5秒
+                </button>
+                <button
+                  onClick={() => addTime(10)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-800 active:scale-95"
+                >
+                  +10秒
+                </button>
+              </div>
+            )}
+
+            {/* Live speed / pace adjust for reps */}
+            {phase === 'active' && currentItem.type === 'reps' && (
+              <div className="flex flex-col items-center gap-1.5 my-1">
+                <div className="flex items-center gap-1 text-[11px] text-slate-400">
+                  <Gauge className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>読み上げスピード: 1回あたり</span>
+                  <span className="font-mono font-bold text-cyan-300 text-xs">{liveRepPace}秒</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setLiveRepPace((p) => Math.max(1.0, Math.round((p - 0.5) * 10) / 10))}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-[11px] font-bold text-slate-300 active:scale-95"
+                    title="0.5秒速く"
+                  >
+                    -0.5s
+                  </button>
+                  {[1.5, 2.0, 3.0, 4.0].map((p) => (
+                    <button
+                      key={p}
+                      onClick={() => setLiveRepPace(p)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                        liveRepPace === p
+                          ? 'bg-cyan-500 text-slate-950 font-bold shadow-sm'
+                          : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {p}s
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => setLiveRepPace((p) => Math.min(8.0, Math.round((p + 0.5) * 10) / 10))}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-[11px] font-bold text-slate-300 active:scale-95"
+                    title="0.5秒ゆっくり"
+                  >
+                    +0.5s
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Fine adjust for side switch */}
+            {phase === 'side_switch' && (
+              <div className="flex items-center justify-center gap-2 mt-2">
+                <button
+                  onClick={() => setRemainingSeconds((s) => Math.max(1, s - 2))}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-800 active:scale-95"
+                >
+                  -2秒 (早める)
+                </button>
+                <button
+                  onClick={() => setRemainingSeconds((s) => s + 3)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-amber-300 text-xs font-semibold hover:bg-slate-800 active:scale-95"
+                >
+                  +3秒 (延長)
+                </button>
+              </div>
+            )}
+
+            {/* Fine adjust for preparation / posture time */}
+            {phase === 'prep' && (
+              <div className="flex flex-col items-center gap-1.5 my-1">
+                <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>構え・準備時間:</span>
+                  <span className="font-mono font-bold text-emerald-300 text-xs">{remainingSeconds}秒</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setRemainingSeconds((s) => Math.max(1, s - 2))}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-[11px] font-bold text-slate-300 active:scale-95"
+                    title="2秒早める"
+                  >
+                    -2s
+                  </button>
+                  {[3, 5, 8, 10].map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => setRemainingSeconds(s)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                        remainingSeconds === s
+                          ? 'bg-emerald-500 text-slate-950 font-bold shadow-sm'
+                          : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {s}秒
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => setRemainingSeconds((s) => s + 3)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-[11px] font-bold text-emerald-400 active:scale-95"
+                    title="3秒延長する"
+                  >
+                    +3s
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Bottom Control Bar */}
+      {phase !== 'finished' && (
+        <div className="w-full max-w-md mx-auto space-y-3">
+          <div className="grid grid-cols-4 gap-2">
+            <button
+              onClick={skipPrev}
+              disabled={currentIndex === 0 && currentSet === 1}
+              className="h-12 rounded-2xl bg-slate-900 hover:bg-slate-850 disabled:opacity-30 border border-slate-800 text-slate-300 flex items-center justify-center active:scale-95 transition-transform"
+              title="前のセット・種目へ"
+            >
+              <SkipBack className="w-5 h-5" />
+            </button>
+
+            <button
+              onClick={togglePause}
+              className={`col-span-2 h-12 rounded-2xl font-bold text-sm flex items-center justify-center transition-transform active:scale-95 ${
+                isPaused
+                  ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-lg shadow-emerald-500/20'
+                  : 'bg-amber-500 text-slate-950 hover:bg-amber-400 shadow-lg shadow-amber-500/20'
+              }`}
+            >
+              {isPaused ? (
+                <>
+                  <Play className="w-4 h-4 mr-1.5 fill-current" /> 再開
+                </>
+              ) : (
+                <>
+                  <Pause className="w-4 h-4 mr-1.5 fill-current" /> 一時停止
+                </>
+              )}
+            </button>
+
+            <button
+              onClick={skipNext}
+              className="h-12 rounded-2xl bg-slate-900 hover:bg-slate-850 border border-slate-800 text-slate-300 flex items-center justify-center active:scale-95 transition-transform"
+              title="次のセット・種目へスキップ"
+            >
+              <SkipForward className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,260 @@
+import { initializeApp } from 'firebase/app';
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  getDoc,
+  getDocFromServer,
+  onSnapshot,
+} from 'firebase/firestore';
+import { getAuth, signInAnonymously } from 'firebase/auth';
+import { CustomRoutine } from '../types';
+import { StorageService } from './storage';
+import firebaseConfig from '../../firebase-applet-config.json';
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+export const db = firebaseConfig.firestoreDatabaseId
+  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+  : getFirestore(app);
+
+export const auth = getAuth(app);
+
+// Sign in anonymously
+signInAnonymously(auth).catch((err) => {
+  console.warn('Anonymous auth failed:', err);
+});
+
+// Clean any undefined values which Firestore forbids
+function cleanForFirestore<T>(data: T): T {
+  return JSON.parse(
+    JSON.stringify(data, (_, v) => (v === undefined ? null : v))
+  );
+}
+
+const SYNC_KEY_STORAGE = 'fitvoice_sync_key_v1';
+const LAST_SYNC_TS_STORAGE = 'fitvoice_last_sync_ts_v1';
+
+// App URLs
+export const DEV_APP_URL = 'https://ais-dev-r3n77spuu2pfh2fv4i3is7-4189150192.asia-east1.run.app';
+export const PREVIEW_APP_URL = 'https://ais-pre-r3n77spuu2pfh2fv4i3is7-4189150192.asia-east1.run.app';
+
+// The live working URL for this running instance
+export function getLiveAppUrl(): string {
+  if (typeof window !== 'undefined' && window.location.origin && !window.location.origin.includes('localhost')) {
+    return window.location.origin;
+  }
+  return DEV_APP_URL;
+}
+
+/**
+ * Get or initialize current Sync Key
+ */
+export function getOrCreateSyncKey(): string {
+  if (typeof window === 'undefined') return 'fit-main';
+
+  // 1. Check URL parameters (from QR code scan or URL link)
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const urlKey = params.get('syncKey');
+    if (urlKey && /^[a-zA-Z0-9_-]{3,32}$/.test(urlKey)) {
+      localStorage.setItem(SYNC_KEY_STORAGE, urlKey);
+      return urlKey;
+    }
+  } catch {
+    // ignore
+  }
+
+  // 2. Check local storage
+  const existing = localStorage.getItem(SYNC_KEY_STORAGE);
+  if (existing && /^[a-zA-Z0-9_-]{3,32}$/.test(existing)) {
+    return existing;
+  }
+
+  // 3. Default shared primary key for all user devices: 'fit-main'
+  const defaultKey = 'fit-main';
+  localStorage.setItem(SYNC_KEY_STORAGE, defaultKey);
+  return defaultKey;
+}
+
+export function setCustomSyncKey(key: string): boolean {
+  const clean = key.trim();
+  if (!/^[a-zA-Z0-9_-]{3,32}$/.test(clean)) return false;
+  localStorage.setItem(SYNC_KEY_STORAGE, clean);
+  return true;
+}
+
+export class CloudSyncService {
+  private static unsubscribe: (() => void) | null = null;
+  private static isSubscribed = false;
+
+  /**
+   * Subscribe to real-time routine updates from Firestore
+   */
+  public static subscribeToRoutines(
+    syncKey: string,
+    onRoutinesUpdate: (routines: CustomRoutine[]) => void,
+    onStatusChange?: (status: { connected: boolean; count: number; lastSyncedAt: number }) => void,
+    getLocalLastEditTime?: () => number
+  ): () => void {
+    if (this.unsubscribe) {
+      this.unsubscribe();
+      this.unsubscribe = null;
+    }
+
+    const syncDocRef = doc(db, 'sync_routines', syncKey);
+    this.isSubscribed = true;
+
+    this.unsubscribe = onSnapshot(
+      syncDocRef,
+      (snapshot) => {
+        // If snapshot is from local pending write, ignore to prevent re-render loops or reverting
+        if (snapshot.metadata.hasPendingWrites) {
+          return;
+        }
+
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          if (Array.isArray(data.routines) && data.routines.length > 0) {
+            const routines: CustomRoutine[] = data.routines;
+            const updatedAt = data.updatedAt || 0;
+            const localLastEdit = getLocalLastEditTime ? getLocalLastEditTime() : 0;
+
+            // Conflict Guard: If user made a local edit more recently than (or equal to) this cloud snapshot,
+            // NEVER overwrite the local changes!
+            if (localLastEdit >= updatedAt) {
+              return;
+            }
+
+            // Store in local cache and notify app
+            StorageService.saveRoutines(routines);
+            localStorage.setItem(LAST_SYNC_TS_STORAGE, String(updatedAt));
+
+            onRoutinesUpdate(routines);
+
+            if (onStatusChange) {
+              onStatusChange({
+                connected: true,
+                count: routines.length,
+                lastSyncedAt: updatedAt,
+              });
+            }
+            return;
+          }
+        }
+
+        // If document doesn't exist on Firestore yet:
+        // Automatically upload local routines to initialize the cloud
+        const localRoutines = StorageService.getRoutines();
+        this.uploadAllRoutines(syncKey, localRoutines).then(() => {
+          if (onStatusChange) {
+            onStatusChange({
+              connected: true,
+              count: localRoutines.length,
+              lastSyncedAt: Date.now(),
+            });
+          }
+        });
+      },
+      (error) => {
+        console.warn('Firestore subscription error (offline fallback active):', error);
+        if (onStatusChange) {
+          onStatusChange({
+            connected: false,
+            count: StorageService.getRoutines().length,
+            lastSyncedAt: Date.now(),
+          });
+        }
+      }
+    );
+
+    return () => {
+      if (this.unsubscribe) {
+        this.unsubscribe();
+        this.unsubscribe = null;
+      }
+      this.isSubscribed = false;
+    };
+  }
+
+  /**
+   * Force download the latest routines from Firestore server (bypassing local cache)
+   */
+  public static async fetchLatestFromCloud(syncKey: string): Promise<CustomRoutine[] | null> {
+    try {
+      const syncDocRef = doc(db, 'sync_routines', syncKey);
+      const snapshot = await getDocFromServer(syncDocRef);
+      if (snapshot.exists()) {
+        const data = snapshot.data();
+        if (Array.isArray(data.routines) && data.routines.length > 0) {
+          StorageService.saveRoutines(data.routines);
+          if (data.updatedAt) {
+            localStorage.setItem(LAST_SYNC_TS_STORAGE, String(data.updatedAt));
+          }
+          return data.routines;
+        }
+      }
+    } catch (err) {
+      console.warn('Direct fetch from server failed, falling back to cache:', err);
+      try {
+        const syncDocRef = doc(db, 'sync_routines', syncKey);
+        const snapshot = await getDoc(syncDocRef);
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          if (Array.isArray(data.routines) && data.routines.length > 0) {
+            return data.routines;
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Upload all routines to Firestore atomically
+   */
+  public static async uploadAllRoutines(
+    syncKey: string,
+    routines: CustomRoutine[]
+  ): Promise<boolean> {
+    try {
+      const syncDocRef = doc(db, 'sync_routines', syncKey);
+      const now = Date.now();
+      const payload = cleanForFirestore({
+        syncKey,
+        routines,
+        itemCount: routines.length,
+        updatedAt: now,
+      });
+      await setDoc(syncDocRef, payload, { merge: false });
+      localStorage.setItem(LAST_SYNC_TS_STORAGE, String(now));
+      return true;
+    } catch (err) {
+      console.error('Failed to upload routines to Firestore:', err);
+      return false;
+    }
+  }
+
+  /**
+   * Save a single routine (updates in whole list)
+   */
+  public static async saveRoutine(
+    syncKey: string,
+    routine: CustomRoutine,
+    allRoutines: CustomRoutine[]
+  ): Promise<boolean> {
+    return this.uploadAllRoutines(syncKey, allRoutines);
+  }
+
+  /**
+   * Delete a routine (updates in whole list)
+   */
+  public static async deleteRoutine(
+    syncKey: string,
+    allRoutines: CustomRoutine[]
+  ): Promise<boolean> {
+    return this.uploadAllRoutines(syncKey, allRoutines);
+  }
+}
