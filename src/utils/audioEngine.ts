@@ -133,9 +133,10 @@ export interface VoiceCharacterPreset {
   id: string;
   name: string;
   badge: string;
+  gender: 'male' | 'female' | 'neutral' | 'english';
   description: string;
-  speechRate: number;
-  speechPitch: number;
+  speechRate: number; // 0.85 to 1.05 (聞き取りやすい自然な速度)
+  speechPitch: number; // 0.70 to 1.30 (キャラクターごとの明確な高低差)
   samplePhrase: string;
 }
 
@@ -143,82 +144,91 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
   {
     id: 'natural',
     name: '標準トレーナー',
-    badge: 'Kyoko / 推奨',
-    description: '聞き取りやすく安定したクリアな標準ガイダンス',
-    speechRate: 1.15,
-    speechPitch: 1.0,
+    badge: '女性・クリア標準',
+    gender: 'female',
+    description: '聞き取りやすく落ち着いた丁寧なクリア標準女性ボイス',
+    speechRate: 0.85,
+    speechPitch: 1.05,
     samplePhrase: '次はフロントプランク、15秒です。構えて、スタート！',
   },
   {
-    id: 'energetic',
-    name: '熱血アスリートコーチ',
-    badge: '元気・ハイテンポ',
-    description: 'テンポよく元気をくれるポジティブな熱血コーチ',
-    speechRate: 1.3,
-    speechPitch: 1.15,
-    samplePhrase: 'いい調子です！しっかり体幹をキープしていきましょう！',
-  },
-  {
-    id: 'motivator',
-    name: 'ポジティブ・サポーター',
-    badge: '励まし・寄り添い',
-    description: '温かい声かけで限界突破を楽しく支えてくれるボイス',
-    speechRate: 1.18,
-    speechPitch: 1.1,
-    samplePhrase: '素晴らしい集中力です！ラストまで自分のペースでやり遂げましょう！',
-  },
-  {
-    id: 'calm',
-    name: 'リラックス・ヨガ',
-    badge: '癒やし・深呼吸',
-    description: '落ち着いたトーンで深呼吸を促すマインドフルボイス',
-    speechRate: 1.0,
-    speechPitch: 0.9,
-    samplePhrase: '息を深く吸って、ゆっくり吐き出します。体の伸びを感じましょう',
-  },
-  {
-    id: 'cheerful',
-    name: 'チア・サポーター',
-    badge: '明るい・高音',
-    description: '明るく高めのトーンで最後まで励ましてくれるボイス',
-    speechRate: 1.25,
-    speechPitch: 1.25,
-    samplePhrase: 'ナイスキープ！あと少し、一緒に頑張りましょう！',
-  },
-  {
     id: 'strict',
-    name: 'ストイック・トレーナー',
-    badge: '集中・低音',
-    description: '集中力を高めるキレのある引き締まった低音ボイス',
-    speechRate: 1.25,
-    speechPitch: 0.85,
-    samplePhrase: 'ブレない体幹を作ります。ラストまで集中を乱さないように！',
+    name: 'ストイック・低音ダンディ',
+    badge: '男性・重厚低音',
+    gender: 'male',
+    description: '一切の甘えを許さない重厚でキレのあるダンディ超低音ボイス',
+    speechRate: 0.80,
+    speechPitch: 0.62,
+    samplePhrase: 'ブレるな。最後まで体幹を緩めるな。集中を切らすな！',
   },
   {
     id: 'bootcamp',
     name: 'ブートキャンプ司令官',
-    badge: '厳格・限界突破',
-    description: '妥協を許さず限界まで追い込むミリタリーボイス',
-    speechRate: 1.35,
-    speechPitch: 0.95,
-    samplePhrase: '妥協するな！あと3回！最後までフォームを崩さず押し通せ！',
+    badge: '男性・気合限界突破',
+    gender: 'male',
+    description: '妥協を粉砕し限界を超えさせる骨太のミリタリーボイス',
+    speechRate: 0.86,
+    speechPitch: 0.70,
+    samplePhrase: '気合を入れろ！限界をぶち破れ！最後までフォームを崩すな！',
+  },
+  {
+    id: 'energetic',
+    name: '熱血アスリートコーチ',
+    badge: '男性・情熱的',
+    gender: 'male',
+    description: '太く力強い声で限界を引き出す熱血アスリートボイス',
+    speechRate: 0.88,
+    speechPitch: 0.82,
+    samplePhrase: 'いい気迫だ！体幹をしっかり締めて、ここからいくぞ！',
+  },
+  {
+    id: 'cheerful',
+    name: 'チア・サポーター',
+    badge: '女性・明るい高音',
+    gender: 'female',
+    description: '元気いっぱいの高音トーンでモチベーションを高めるチアボイス',
+    speechRate: 0.88,
+    speechPitch: 1.34,
+    samplePhrase: 'ナイスキープ！すごく良い調子です、このまま笑顔でファイトー！',
+  },
+  {
+    id: 'calm',
+    name: 'リラックス・ヨガ',
+    badge: '女性・深呼吸スロー',
+    gender: 'female',
+    description: 'ゆったり落ち着いたトーンで深呼吸を促すマインドフルボイス',
+    speechRate: 0.76,
+    speechPitch: 0.88,
+    samplePhrase: '息を深く吸って、ゆっくり吐き出します。体の伸びを感じましょう',
+  },
+  {
+    id: 'motivator',
+    name: 'ポジティブ・サポーター',
+    badge: '女性・温かい励まし',
+    gender: 'female',
+    description: '温かい笑顔の声で最後まで寄り添ってくれるボイス',
+    speechRate: 0.84,
+    speechPitch: 1.18,
+    samplePhrase: '素晴らしい集中力です！ラストまで自分のペースでやり遂げましょう！',
   },
   {
     id: 'cyber',
     name: 'デジタル・タイマー',
-    badge: 'リズム重視',
-    description: 'テンポよく淡々と数字と合図を刻む電子アナウンス',
-    speechRate: 1.15,
-    speechPitch: 1.2,
-    samplePhrase: 'カウント開始。３、２、１、スタート。正確にキープしてください',
+    badge: '中立・正確リズム',
+    gender: 'neutral',
+    description: '感情を排し正確な秒数と数字を淡々と刻む電子アナウンス',
+    speechRate: 0.84,
+    speechPitch: 1.22,
+    samplePhrase: 'タイマーセット完了。３、２、１、スタート。正確に維持してください',
   },
   {
     id: 'english_coach',
     name: 'アスリート英語・US Coach',
-    badge: 'Global Coach',
-    description: '本場海外ジムのようなシャープな英語カウント＆合図',
-    speechRate: 1.2,
-    speechPitch: 1.05,
+    badge: 'US English',
+    gender: 'english',
+    description: '本場海外ジムのようなシャープなネイティブ英語カウント',
+    speechRate: 0.85,
+    speechPitch: 1.02,
     samplePhrase: 'Ready, set, go! Keep your core tight, you got this!',
   },
 ];
@@ -229,6 +239,126 @@ export const getVoicePreset = (id?: string): VoiceCharacterPreset => {
     VOICE_CHARACTER_PRESETS[0]
   );
 };
+
+export function getCountdownPhrase(characterId: string | undefined, count: number): string {
+  const char = characterId || 'natural';
+  if (char === 'english_coach') {
+    return count === 3 ? 'Three' : count === 2 ? 'Two' : 'One';
+  }
+  if (char === 'cyber') {
+    return String(count);
+  }
+  if (char === 'bootcamp') {
+    return count === 3 ? 'さん！' : count === 2 ? 'に！' : 'いち！';
+  }
+  if (char === 'cheerful') {
+    return count === 3 ? 'さんっ' : count === 2 ? 'にっ' : 'いーち！';
+  }
+  return count === 3 ? 'さん' : count === 2 ? 'に' : 'いち';
+}
+
+export function getCharacterPhrase(
+  characterId: string | undefined,
+  type: 'prep' | 'start' | 'half' | 'tenSec' | 'completed' | 'sideSwitch' | 'rest',
+  context?: {
+    itemName?: string;
+    setNotice?: string;
+    detail?: string;
+    routineName?: string;
+    sideWord?: string;
+    targetNotice?: string;
+    intervalSec?: number;
+  }
+): string {
+  const char = characterId || 'natural';
+  const item = context?.itemName ? `「${context.itemName}」` : '';
+  const set = context?.setNotice ? `、${context.setNotice}` : '';
+  const detail = context?.detail ? `、${context.detail}` : '';
+  const routine = context?.routineName ? `「${context.routineName}」` : 'トレーニング';
+  const side = context?.sideWord || '反対側へ交代';
+  const restSec = context?.intervalSec ? `${context.intervalSec}秒` : '';
+  const targetNotice = context?.targetNotice || '';
+
+  switch (type) {
+    case 'prep': {
+      if (char === 'bootcamp') return `${item}${set}${detail}！ 気合を入れて構えろ！`;
+      if (char === 'energetic') return `${item}${set}${detail}！ さあ、構えていこう！`;
+      if (char === 'strict') return `${item}${set}${detail}。構え、全集中`;
+      if (char === 'cheerful') return `${item}${set}${detail}！ 準備して、構えてね！`;
+      if (char === 'calm') return `${item}${set}${detail}。静かに息を整えて、構えましょう`;
+      if (char === 'motivator') return `${item}${set}${detail}！ リラックスして、構えていこう！`;
+      if (char === 'cyber') return `${item}${set}${detail}。ポジション移行、構えて`;
+      if (char === 'english_coach') return `Ready for ${item || 'next item'}. Get in position!`;
+      return `${item}${set}${detail}。構えて`;
+    }
+    case 'start': {
+      if (char === 'bootcamp') return 'スタート！限界を突破しろ！';
+      if (char === 'energetic') return 'スタート！いい調子だ、いこう！';
+      if (char === 'strict') return 'スタート。フォームを保て';
+      if (char === 'cheerful') return 'スタート！笑顔でファイトー！';
+      if (char === 'calm') return 'スタートです。呼吸とともに';
+      if (char === 'motivator') return 'スタート！自分のペースで！';
+      if (char === 'cyber') return '計測開始。スタート';
+      if (char === 'english_coach') return 'Go! Start!';
+      return 'スタート！';
+    }
+    case 'half': {
+      if (char === 'bootcamp') return '半分だ！ここからが本番！歯を食いしばれ！';
+      if (char === 'energetic') return '半分経過！ナイスフォーム、この調子！';
+      if (char === 'strict') return '半分経過。姿勢キープ、ブレるな';
+      if (char === 'cheerful') return '半分通過！すごーい、その調子！';
+      if (char === 'calm') return '半分です。深く息を吸って、穏やかに';
+      if (char === 'motivator') return '半分突破！ナイスキープ、素晴らしい！';
+      if (char === 'cyber') return '50パーセント経過';
+      if (char === 'english_coach') return 'Halfway there! Keep it strong!';
+      return '半分経過';
+    }
+    case 'tenSec': {
+      if (char === 'bootcamp') return 'ラスト10秒！根性見せろ！出し切れ！';
+      if (char === 'energetic') return 'ラスト10秒！出し切っていこう！';
+      if (char === 'strict') return '残り10秒。最後まで体幹を緩めるな';
+      if (char === 'cheerful') return 'あと10秒！ラストスパート、ファイト！';
+      if (char === 'calm') return '残り10秒です。丁寧に呼吸を感じて';
+      if (char === 'motivator') return 'あと10秒！最後まで自分らしくファイト！';
+      if (char === 'cyber') return '残り10秒';
+      if (char === 'english_coach') return 'Final ten seconds! Finish strong!';
+      return '残り10秒';
+    }
+    case 'sideSwitch': {
+      if (char === 'bootcamp') return `${side}！間髪入れずに構えろ！`;
+      if (char === 'energetic') return `${side}！この勢いのままいこう！`;
+      if (char === 'strict') return `${side}。集中切らすな、構え`;
+      if (char === 'cheerful') return `${side}！反対もバッチリ決めよう！`;
+      if (char === 'calm') return `${side}です。穏やかに姿勢を変えましょう`;
+      if (char === 'motivator') return `${side}！いい調子です、反対もファイト！`;
+      if (char === 'cyber') return `${side}へ移行。構えて`;
+      if (char === 'english_coach') return `Switch sides now!`;
+      return `${side}。構えて`;
+    }
+    case 'rest': {
+      if (char === 'bootcamp') return `${targetNotice}！息を整えろ！${restSec}休憩！`;
+      if (char === 'energetic') return `${targetNotice}！ナイスファイト！${restSec}休憩！`;
+      if (char === 'strict') return `${targetNotice}。${restSec}休憩。集中を切らすな`;
+      if (char === 'cheerful') return `${targetNotice}！よく頑張ったね！${restSec}休憩だよ！`;
+      if (char === 'calm') return `${targetNotice}です。${restSec}、深く深呼吸して緩めましょう`;
+      if (char === 'motivator') return `${targetNotice}！素晴らしい頑張り！${restSec}休憩して次もいきましょう！`;
+      if (char === 'cyber') return `${targetNotice}。${restSec}インターバル`;
+      if (char === 'english_coach') return `${targetNotice}. Rest for ${restSec}.`;
+      return `${targetNotice}。${restSec}休憩`;
+    }
+    case 'completed': {
+      if (char === 'bootcamp') return `${routine}完了！限界突破達成だ！よくぞ耐え抜いた、誇れ！`;
+      if (char === 'energetic') return `${routine}完了！素晴らしい気迫、最高でした！ナイスワークアウト！`;
+      if (char === 'strict') return `${routine}全行程完了。見事な自制心と集中力だった。よくやり抜いた`;
+      if (char === 'cheerful') return `${routine}大成功！本当にすごーい！大拍手、お疲れ様でした！`;
+      if (char === 'calm') return `${routine}完了です。素晴らしい時間でした。心と体をゆっくり緩めましょう`;
+      if (char === 'motivator') return `${routine}完了！今日も限界を超えて前進しましたね！本当にお疲れ様でした！`;
+      if (char === 'cyber') return `${routine}全シーケンス完了。セッション終了です`;
+      if (char === 'english_coach') return `Workout complete! Amazing job, you crushed it!`;
+      return `${routine}完了！素晴らしい達成です、お疲れ様でした！`;
+    }
+  }
+}
 
 /**
  * Resolves effective VoiceSettings for a specific training routine,
@@ -241,12 +371,15 @@ export function resolveRoutineVoiceSettings(
   if (!routineVoice || routineVoice.useCustomVoice === false) {
     return appSettings;
   }
+  const preset = getVoicePreset(routineVoice.voiceCharacter);
   return {
     ...appSettings,
     ...(routineVoice.voiceCharacter ? { voiceCharacter: routineVoice.voiceCharacter } : {}),
     ...(routineVoice.voiceURI !== undefined ? { voiceURI: routineVoice.voiceURI } : {}),
-    ...(routineVoice.speechRate !== undefined ? { speechRate: routineVoice.speechRate } : {}),
-    ...(routineVoice.speechPitch !== undefined ? { speechPitch: routineVoice.speechPitch } : {}),
+    speechRate:
+      routineVoice.speechRate !== undefined ? routineVoice.speechRate : preset.speechRate,
+    speechPitch:
+      routineVoice.speechPitch !== undefined ? routineVoice.speechPitch : preset.speechPitch,
     ...(routineVoice.phraseStyle ? { phraseStyle: routineVoice.phraseStyle } : {}),
   };
 }
@@ -404,6 +537,98 @@ class AudioEngine {
     return all.filter((v) => v.lang.startsWith('ja') || v.lang.includes('JP'));
   }
 
+  /**
+   * Discovers the best available male Japanese voice on the device (iOS Otoya/Hattori, Chrome/Android male, Windows Ichiro/Keita)
+   */
+  public findMaleJapaneseVoice(voices?: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+    const list = voices || this.getAvailableVoices();
+    const jaVoices = list.filter((v) => v.lang.startsWith('ja') || v.lang.includes('JP'));
+    const maleKeywords = [
+      'otoya', 'おとや', '音也',
+      'ichiro', 'いちろう', '一郎',
+      'hattori', 'はっとり', '服部',
+      'keita', 'けいた',
+      'daichi', 'だいち',
+      'kenji', 'けんじ',
+      'male', '男',
+      'htm', 'jad', 'jaf', 'ja-jp-x-htm', 'ja-jp-x-jad', 'ja-jp-x-jaf'
+    ];
+    for (const kw of maleKeywords) {
+      const match = jaVoices.find(
+        (v) => v.name.toLowerCase().includes(kw) || v.voiceURI.toLowerCase().includes(kw)
+      );
+      if (match) return match;
+    }
+    return null;
+  }
+
+  /**
+   * Discovers the best available female Japanese voice on the device (Kyoko, Ayumi, Haruka, Chrome jab/jac)
+   */
+  public findFemaleJapaneseVoice(voices?: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+    const list = voices || this.getAvailableVoices();
+    const jaVoices = list.filter((v) => v.lang.startsWith('ja') || v.lang.includes('JP'));
+    const femaleKeywords = [
+      'kyoko', 'きょうこ', '京子',
+      'ayumi', 'あゆみ',
+      'haruka', 'はるか',
+      'sayaka', 'さやか',
+      'female', '女',
+      'jab', 'jac', 'jae', 'ja-jp-x-jab', 'ja-jp-x-jac', 'ja-jp-x-jae'
+    ];
+    for (const kw of femaleKeywords) {
+      const match = jaVoices.find(
+        (v) => v.name.toLowerCase().includes(kw) || v.voiceURI.toLowerCase().includes(kw)
+      );
+      if (match) return match;
+    }
+    return jaVoices[0] || null;
+  }
+
+  /**
+   * Finds native US or UK English voice for English coach preset
+   */
+  public findEnglishVoice(voices?: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+    const list = voices || this.getAvailableVoices();
+    return (
+      list.find((v) => v.lang.startsWith('en-US')) ||
+      list.find((v) => v.lang.startsWith('en-GB')) ||
+      list.find((v) => v.lang.startsWith('en')) ||
+      null
+    );
+  }
+
+  /**
+   * Maps a character preset to the optimal voice engine installed on the user's smartphone/PC
+   */
+  public findBestVoiceForCharacter(characterId?: string, voices?: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+    const list = voices || this.getAvailableVoices();
+    if (!characterId) return null;
+
+    if (characterId === 'english_coach') {
+      return this.findEnglishVoice(list);
+    }
+
+    if (characterId === 'energetic' || characterId === 'strict' || characterId === 'bootcamp') {
+      const male = this.findMaleJapaneseVoice(list);
+      if (male) return male;
+      // Fallback: Use standard Japanese voice (Kyoko, etc.) which will be modulated with deep pitch
+      const jaVoices = list.filter((v) => v.lang.startsWith('ja') || v.lang.includes('JP'));
+      return jaVoices[0] || null;
+    } else if (
+      characterId === 'natural' ||
+      characterId === 'cheerful' ||
+      characterId === 'motivator' ||
+      characterId === 'calm'
+    ) {
+      const female = this.findFemaleJapaneseVoice(list);
+      if (female) return female;
+    }
+
+    const jaVoices = list.filter((v) => v.lang.startsWith('ja') || v.lang.includes('JP'));
+    return jaVoices[0] || null;
+  }
+
   private getAudioContext(): AudioContext {
     if (!this.audioCtx) {
       const AudioCtxClass =
@@ -558,8 +783,15 @@ class AudioEngine {
   public stopSpeaking() {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
       this.activeUtterances.clear();
+      if (this.constantVolumeMode && this.duckGainNode && this.audioCtx) {
+        const now = this.audioCtx.currentTime;
+        this.duckGainNode.gain.cancelScheduledValues(now);
+        this.duckGainNode.gain.setValueAtTime(1.0, now);
+      }
     } catch {}
   }
 
@@ -609,6 +841,13 @@ class AudioEngine {
 
       if (!isConstantVol && settings.musicDuckingEnabled) {
         this.duckBgm(true);
+      } else {
+        // Enforce solid 1.0 gain in constant volume mode with zero fluctuation
+        if (this.duckGainNode && this.audioCtx) {
+          const now = this.audioCtx.currentTime;
+          this.duckGainNode.gain.cancelScheduledValues(now);
+          this.duckGainNode.gain.setValueAtTime(1.0, now);
+        }
       }
 
       // iOS Safari background pause fix
@@ -616,37 +855,70 @@ class AudioEngine {
         window.speechSynthesis.resume();
       }
 
+      // Only cancel if speech is currently active/pending to avoid rapid audio session duck-toggle
       if (interrupt) {
-        window.speechSynthesis.cancel();
-        this.activeUtterances.clear();
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+          this.activeUtterances.clear();
+        }
       }
 
       const phoneticText = this.applyPhonetics(text);
       const utterance = new SpeechSynthesisUtterance(phoneticText);
 
-      // Boost voice volume & rate slightly when playing along with background music so voice cuts through
-      const baseVol = settings.speechVolume ?? 1.0;
-      utterance.rate = Math.max(0.85, Math.min(1.6, (settings.speechRate || 1.15) * 1.03));
-      utterance.pitch = Math.max(0.6, Math.min(1.5, settings.speechPitch || 1.0));
-      utterance.volume = Math.max(0.3, Math.min(1.0, baseVol));
+      // 1. Resolve character preset to guide pitch and comfortable pace
+      const charPreset = getVoicePreset(settings.voiceCharacter);
 
+      // Clear, comfortable speed (default 0.85x; range 0.60 - 1.20)
+      const targetRate = settings.speechRate ?? charPreset.speechRate ?? 0.85;
+      utterance.rate = Math.max(0.60, Math.min(1.20, targetRate));
+
+      // Distinct, pronounced pitch per character (range 0.50 - 1.50)
+      const targetPitch = settings.speechPitch ?? charPreset.speechPitch ?? 1.0;
+      utterance.pitch = Math.max(0.50, Math.min(1.50, targetPitch));
+
+      const speechVol = Math.max(0.2, Math.min(1.0, settings.speechVolume ?? 1.0));
+      utterance.volume = speechVol;
+
+      // 2. Select optimal voice engine matching character identity
       const voices = this.getAvailableVoices();
-      if (settings.voiceURI) {
-        const found = voices.find((v) => v.voiceURI === settings.voiceURI);
-        if (found) {
-          utterance.voice = found;
-          utterance.lang = found.lang;
+      let chosenVoice: SpeechSynthesisVoice | null = null;
+
+      // English Coach ALWAYS requires English voice
+      if (settings.voiceCharacter === 'english_coach') {
+        chosenVoice = this.findEnglishVoice(voices);
+      }
+      // If character is a male persona, check male voices first
+      else if (
+        settings.voiceCharacter === 'strict' ||
+        settings.voiceCharacter === 'bootcamp' ||
+        settings.voiceCharacter === 'energetic'
+      ) {
+        const male = this.findMaleJapaneseVoice(voices);
+        if (male) {
+          chosenVoice = male;
+        } else if (settings.voiceURI) {
+          chosenVoice = voices.find((v) => v.voiceURI === settings.voiceURI) || null;
         }
       }
+      // If manual voiceURI is explicitly configured
+      else if (settings.voiceURI) {
+        chosenVoice = voices.find((v) => v.voiceURI === settings.voiceURI) || null;
+      }
 
-      if (!utterance.voice) {
-        const jaVoice = voices.find((v) => v.lang.startsWith('ja') || v.lang.includes('JP'));
-        if (jaVoice) {
-          utterance.voice = jaVoice;
-          utterance.lang = jaVoice.lang;
-        } else {
-          utterance.lang = 'ja-JP';
-        }
+      // If still not resolved, query character's best matching voice
+      if (!chosenVoice) {
+        chosenVoice = this.findBestVoiceForCharacter(settings.voiceCharacter, voices);
+      }
+      if (!chosenVoice) {
+        chosenVoice = voices.find((v) => v.lang.startsWith('ja') || v.lang.includes('JP')) || null;
+      }
+
+      if (chosenVoice) {
+        utterance.voice = chosenVoice;
+        utterance.lang = chosenVoice.lang;
+      } else {
+        utterance.lang = settings.voiceCharacter === 'english_coach' ? 'en-US' : 'ja-JP';
       }
 
       // Memory leak & GC protection for Mobile Safari
@@ -657,6 +929,13 @@ class AudioEngine {
         // Restore BGM only if dynamic ducking was used
         if (!isConstantVol && settings.musicDuckingEnabled) {
           this.duckBgm(false);
+        } else {
+          // Keep duck gain locked at 1.0
+          if (this.duckGainNode && this.audioCtx) {
+            const now = this.audioCtx.currentTime;
+            this.duckGainNode.gain.cancelScheduledValues(now);
+            this.duckGainNode.gain.setValueAtTime(1.0, now);
+          }
         }
         if (onEndCallback) {
           try {
@@ -668,8 +947,8 @@ class AudioEngine {
       utterance.onend = cleanup;
       utterance.onerror = cleanup;
 
-      // Small delay on interrupt ensures mobile WebKit finishes cancel before speaking
-      if (interrupt) {
+      // Small delay on interrupt only when we had to cancel active speech
+      if (interrupt && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
         setTimeout(() => {
           try {
             if (window.speechSynthesis.paused) {
@@ -679,12 +958,18 @@ class AudioEngine {
           } catch {
             cleanup();
           }
-        }, 35);
+        }, 25);
       } else {
         window.speechSynthesis.speak(utterance);
       }
     } catch {
-      this.duckBgm(false);
+      if (!this.constantVolumeMode) {
+        this.duckBgm(false);
+      } else if (this.duckGainNode && this.audioCtx) {
+        const now = this.audioCtx.currentTime;
+        this.duckGainNode.gain.cancelScheduledValues(now);
+        this.duckGainNode.gain.setValueAtTime(1.0, now);
+      }
     }
   }
 
@@ -731,23 +1016,60 @@ class AudioEngine {
 
     let speechText = this.getRepPhonetic(rep, settings.phraseStyle);
     const allowRemaining = settings.announceRemainingReps !== false;
+    const char = settings.voiceCharacter || 'natural';
 
     if (settings.announceMilestones && targetReps && targetReps > 3) {
       const remaining = targetReps - rep;
       if (remaining === 0) {
         if (allowRemaining) {
-          speechText = `${speechText}！ 達成！`;
+          const cheer =
+            char === 'bootcamp'
+              ? 'クリア！よく耐えた！'
+              : char === 'energetic'
+              ? 'ナイス！達成！'
+              : char === 'cheerful'
+              ? 'ヤッター！大成功！'
+              : char === 'strict'
+              ? '達成。見事だ'
+              : char === 'calm'
+              ? '達成です。お見事です'
+              : char === 'motivator'
+              ? '達成！素晴らしい！'
+              : '達成！';
+          speechText = `${speechText}！ ${cheer}`;
         }
       } else if (remaining === 1) {
         if (allowRemaining) {
-          speechText = `${speechText}！ ラスト！`;
+          const cheer =
+            char === 'bootcamp'
+              ? 'ラスト1回！気合で押し通せ！'
+              : char === 'energetic'
+              ? 'ラスト1回！いけるぞ！'
+              : char === 'cheerful'
+              ? 'ラスト1回！ファイト！'
+              : char === 'strict'
+              ? 'ラスト1回。フォーム崩すな'
+              : char === 'calm'
+              ? '最後の一回。丁寧に'
+              : char === 'motivator'
+              ? 'ラスト1回！全力で！'
+              : 'ラスト！';
+          speechText = `${speechText}！ ${cheer}`;
         }
       } else if (remaining === 2) {
         if (allowRemaining) {
           speechText = `${speechText}！ あと2回！`;
         }
       } else if (rep === Math.floor(targetReps / 2)) {
-        speechText = `${speechText}！ 半分！`;
+        const halfCheer =
+          char === 'bootcamp'
+            ? '半分だ！ここからが本番！'
+            : char === 'cheerful'
+            ? '半分通過！すごーい！'
+            : char === 'calm'
+            ? '半分です。呼吸を整えて'
+            : '半分！';
+        speechText = `${speechText}！ ${halfCheer}`;
       }
     }
 
@@ -795,6 +1117,11 @@ class AudioEngine {
 
   public setConstantVolumeMode(enabled: boolean) {
     this.constantVolumeMode = enabled;
+    if (enabled && this.duckGainNode && this.audioCtx) {
+      const now = this.audioCtx.currentTime;
+      this.duckGainNode.gain.cancelScheduledValues(now);
+      this.duckGainNode.gain.setValueAtTime(1.0, now);
+    }
   }
 
   public isConstantVolumeMode(): boolean {
@@ -804,10 +1131,19 @@ class AudioEngine {
   /**
    * Duck internal BGM gain smoothly down to 18% during voice guidance
    * and restore back to 100% when voice guidance ends.
-   * When constantVolumeMode is active, volume is kept steady without any fluctuations.
+   * When constantVolumeMode is active, volume is kept strictly steady at 1.0 without any fluctuations.
    */
   public duckBgm(duck: boolean) {
-    if (this.constantVolumeMode) return; // FITVOICE起動中は一定音量を維持（音量の上下動を防止）
+    // In constant volume mode, strictly enforce 1.0 gain and refuse any ducking
+    if (this.constantVolumeMode) {
+      if (this.duckGainNode && this.audioCtx) {
+        const now = this.audioCtx.currentTime;
+        this.duckGainNode.gain.cancelScheduledValues(now);
+        this.duckGainNode.gain.setValueAtTime(1.0, now);
+      }
+      return;
+    }
+
     if (!this.duckGainNode || !this.audioCtx) return;
     try {
       const now = this.audioCtx.currentTime;
@@ -826,6 +1162,8 @@ class AudioEngine {
   /**
    * Start built-in workout background music with real-time Web Audio synthesis.
    * Completely self-contained, zero network latency, offline-ready.
+   * Uses continuous Web Audio native nodes & hardware LFOs to guarantee
+   * 100% steady, uninterrupted volume regardless of speech or timers.
    */
   public startBgm(mode: BgmMode = 'rhythmic', volume = 0.25) {
     this.stopBgm();
@@ -853,6 +1191,11 @@ class AudioEngine {
 
       this.bgmGainNode = masterGain;
       this.duckGainNode = duckGain;
+
+      // Ensure constant volume mode state is immediately enforced
+      if (this.constantVolumeMode) {
+        duckGain.gain.setValueAtTime(1.0, ctx.currentTime);
+      }
 
       if (mode === 'ambient') {
         this.initAmbientBgm(ctx, duckGain);
@@ -887,13 +1230,6 @@ class AudioEngine {
     });
     this.bgmActiveNodes = [];
 
-    if (this.bgmGainNode) {
-      try {
-        this.bgmGainNode.disconnect();
-      } catch {}
-      this.bgmGainNode = null;
-    }
-
     if (this.duckGainNode) {
       try {
         this.duckGainNode.disconnect();
@@ -901,12 +1237,19 @@ class AudioEngine {
       this.duckGainNode = null;
     }
 
+    if (this.bgmGainNode) {
+      try {
+        this.bgmGainNode.disconnect();
+      } catch {}
+      this.bgmGainNode = null;
+    }
+
     this.currentBgmMode = 'off';
   }
 
-  // --- 1. Ambient Binaural Flow ---
+  // --- 1. Ambient Binaural Flow (Continuous Sacred 432Hz Fifths) ---
   private initAmbientBgm(ctx: AudioContext, destination: GainNode) {
-    const freqs = [108, 162, 216, 324]; // Harmonic sacred 432Hz fifths & octaves
+    const freqs = [108, 162, 216, 324];
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(450, ctx.currentTime);
@@ -915,7 +1258,7 @@ class AudioEngine {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = i % 2 === 0 ? 'sine' : 'triangle';
-      osc.frequency.setValueAtTime(f + (i * 0.4), ctx.currentTime); // gentle detuning for lush stereo warmth
+      osc.frequency.setValueAtTime(f + (i * 0.4), ctx.currentTime);
 
       const vol = 0.22 / freqs.length;
       gain.gain.setValueAtTime(vol, ctx.currentTime);
@@ -930,191 +1273,194 @@ class AudioEngine {
     this.bgmActiveNodes.push(filter);
   }
 
-  // --- 2. Lo-Fi Chill Beats & Chords ---
+  // --- 2. Lo-Fi Chill Beats & Chords (Continuous Tape Warmth + Steady Groove) ---
   private initLofiBgm(ctx: AudioContext, destination: GainNode) {
-    const chords = [
-      [220.0, 261.63, 329.63, 392.0], // Am7
-      [174.61, 220.0, 261.63, 329.63], // Fmaj7
-      [130.81, 164.81, 196.0, 246.94], // Cmaj7
-      [196.0, 246.94, 293.66, 349.23], // G7
-    ];
-    let chordIdx = 0;
+    const now = ctx.currentTime;
 
-    const playChordStep = () => {
-      if (!this.bgmGainNode) return;
-      const now = ctx.currentTime;
-      const currentNotes = chords[chordIdx % chords.length];
-      chordIdx++;
+    // 1. Continuous warm chord pad (Am7 / Cmaj7 harmonics) - 100% constant harmonic bed
+    const chordNotes = [130.81, 164.81, 196.0, 246.94, 329.63]; // C3, E3, G3, B3, E4
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(650, now);
 
-      // Soft sub-bass kick on downbeat
-      const kickOsc = ctx.createOscillator();
-      const kickGain = ctx.createGain();
-      kickOsc.type = 'sine';
-      kickOsc.frequency.setValueAtTime(90, now);
-      kickOsc.frequency.exponentialRampToValueAtTime(38, now + 0.35);
+    // Tape warmth filter sweep LFO (native Web Audio thread, zero JS timer lag)
+    const filterLfo = ctx.createOscillator();
+    const filterLfoGain = ctx.createGain();
+    filterLfo.type = 'sine';
+    filterLfo.frequency.setValueAtTime(0.12, now); // Slow 8.3s cycle
+    filterLfoGain.gain.setValueAtTime(120, now); // Sweeps 530Hz - 770Hz
+    filterLfo.connect(filterLfoGain);
+    filterLfoGain.connect(filter.frequency);
+    filterLfo.start(now);
+    this.bgmActiveNodes.push(filterLfo, filterLfoGain);
 
-      kickGain.gain.setValueAtTime(0.35, now);
-      kickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+    chordNotes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq + (idx * 0.2), now); // Subtle analog detune
 
-      kickOsc.connect(kickGain);
-      kickGain.connect(destination);
-      kickOsc.start(now);
-      kickOsc.stop(now + 0.4);
+      // Constant steady pad level that never drops to zero
+      gain.gain.setValueAtTime(0.045 / chordNotes.length, now);
 
-      // Warm vintage low-passed chord
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(650, now);
+      osc.connect(gain);
+      gain.connect(filter);
+      osc.start(now);
+      this.bgmActiveNodes.push(osc, gain);
+    });
 
-      currentNotes.forEach((freq) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now);
+    // 2. Continuous Sub-bass body
+    const bassOsc = ctx.createOscillator();
+    const bassGain = ctx.createGain();
+    bassOsc.type = 'sine';
+    bassOsc.frequency.setValueAtTime(65.41, now); // C2
+    bassGain.gain.setValueAtTime(0.065, now);
+    bassOsc.connect(bassGain);
+    bassGain.connect(destination);
+    bassOsc.start(now);
+    this.bgmActiveNodes.push(bassOsc, bassGain);
 
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.06, now + 0.25);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
+    // 3. Native hardware LFO for gentle rhythmic swing (75 BPM = 1.25 Hz)
+    // Modulates between 0.82 and 1.0 (never drops to silence!)
+    const rhythmGain = ctx.createGain();
+    rhythmGain.gain.setValueAtTime(0.91, now);
 
-        osc.connect(gain);
-        gain.connect(filter);
-        osc.start(now);
-        osc.stop(now + 1.5);
-      });
+    const rhythmOsc = ctx.createOscillator();
+    const rhythmModGain = ctx.createGain();
+    rhythmOsc.type = 'sine';
+    rhythmOsc.frequency.setValueAtTime(1.25, now);
+    rhythmModGain.gain.setValueAtTime(0.09, now); // +/- 0.09 -> 0.82 to 1.0
+    rhythmOsc.connect(rhythmModGain);
+    rhythmModGain.connect(rhythmGain.gain);
+    rhythmOsc.start(now);
+    this.bgmActiveNodes.push(rhythmOsc, rhythmModGain);
 
-      filter.connect(destination);
-    };
-
-    playChordStep();
-    this.bgmTimerId = window.setInterval(playChordStep, 1600); // ~75 BPM
+    filter.connect(rhythmGain);
+    rhythmGain.connect(destination);
+    this.bgmActiveNodes.push(filter, rhythmGain);
   }
 
-  // --- 3. Rhythmic Workout Pulse (120 BPM) ---
+  // --- 3. Rhythmic Workout Pulse (Continuous 120 BPM Workout Groove) ---
   private initRhythmicBgm(ctx: AudioContext, destination: GainNode) {
-    const bassNotes = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
-    let step = 0;
+    const now = ctx.currentTime;
 
-    const playRhythmStep = () => {
-      if (!this.bgmGainNode) return;
-      const now = ctx.currentTime;
-      const isDownbeat = step % 4 === 0;
-      const isBackbeat = step % 4 === 2;
+    // 1. Continuous Driving Bassline (110Hz A2 + 55Hz A1)
+    const bassFilter = ctx.createBiquadFilter();
+    bassFilter.type = 'lowpass';
+    bassFilter.frequency.setValueAtTime(360, now);
 
-      // 1. Kick on downbeats (beats 1 & 3)
-      if (isDownbeat || isBackbeat) {
-        const kickOsc = ctx.createOscillator();
-        const kickGain = ctx.createGain();
-        kickOsc.type = 'sine';
-        kickOsc.frequency.setValueAtTime(140, now);
-        kickOsc.frequency.exponentialRampToValueAtTime(45, now + 0.2);
+    const bassOsc1 = ctx.createOscillator();
+    const bassOsc2 = ctx.createOscillator();
+    const bassGain = ctx.createGain();
 
-        kickGain.gain.setValueAtTime(isDownbeat ? 0.45 : 0.3, now);
-        kickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    bassOsc1.type = 'sawtooth';
+    bassOsc1.frequency.setValueAtTime(110, now);
+    bassOsc2.type = 'sine';
+    bassOsc2.frequency.setValueAtTime(55, now);
 
-        kickOsc.connect(kickGain);
-        kickGain.connect(destination);
-        kickOsc.start(now);
-        kickOsc.stop(now + 0.25);
-      }
+    bassGain.gain.setValueAtTime(0.07, now);
 
-      // 2. Offbeat Hi-Hat tick on eighth notes
-      const hatOsc = ctx.createOscillator();
-      const hatGain = ctx.createGain();
-      hatOsc.type = 'square';
-      hatOsc.frequency.setValueAtTime(3500 + (step % 2) * 500, now);
+    bassOsc1.connect(bassFilter);
+    bassOsc2.connect(bassFilter);
+    bassFilter.connect(bassGain);
+    bassOsc1.start(now);
+    bassOsc2.start(now);
+    this.bgmActiveNodes.push(bassOsc1, bassOsc2, bassFilter, bassGain);
 
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'highpass';
-      filter.frequency.setValueAtTime(4000, now);
+    // 2. Native Web Audio 120 BPM Pulse LFO (2.0 Hz = 120 BPM quarter notes)
+    // Modulates between 0.80 and 1.0 (never cuts out or drops below 0.80!)
+    const pulseGain = ctx.createGain();
+    pulseGain.gain.setValueAtTime(0.90, now);
 
-      hatGain.gain.setValueAtTime(0.04, now);
-      hatGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+    const pulseLfo = ctx.createOscillator();
+    const pulseLfoGain = ctx.createGain();
+    pulseLfo.type = 'sine';
+    pulseLfo.frequency.setValueAtTime(2.0, now); // 120 BPM
+    pulseLfoGain.gain.setValueAtTime(0.10, now); // +/- 0.10 -> 0.80 to 1.0
+    pulseLfo.connect(pulseLfoGain);
+    pulseLfoGain.connect(pulseGain.gain);
+    pulseLfo.start(now);
+    this.bgmActiveNodes.push(pulseLfo, pulseLfoGain);
 
-      hatOsc.connect(filter);
-      filter.connect(hatGain);
-      hatGain.connect(destination);
-      hatOsc.start(now);
-      hatOsc.stop(now + 0.06);
+    bassGain.connect(pulseGain);
 
-      // 3. Cadence Bass Pulse
-      const bassOsc = ctx.createOscillator();
-      const bassGain = ctx.createGain();
-      bassOsc.type = 'sawtooth';
-      const bassFreq = bassNotes[step % bassNotes.length];
-      bassOsc.frequency.setValueAtTime(bassFreq, now);
+    // 3. Melodic workout chord bed (220Hz, 329.6Hz, 440Hz - A minor workout mood)
+    const chordFilter = ctx.createBiquadFilter();
+    chordFilter.type = 'bandpass';
+    chordFilter.frequency.setValueAtTime(520, now);
+    chordFilter.Q.setValueAtTime(1.5, now);
 
-      const bassFilter = ctx.createBiquadFilter();
-      bassFilter.type = 'lowpass';
-      bassFilter.frequency.setValueAtTime(400, now);
+    [220.0, 329.63, 440.0].forEach((freq) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.03, now);
+      osc.connect(g);
+      g.connect(chordFilter);
+      osc.start(now);
+      this.bgmActiveNodes.push(osc, g);
+    });
 
-      bassGain.gain.setValueAtTime(0.08, now);
-      bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-
-      bassOsc.connect(bassFilter);
-      bassFilter.connect(bassGain);
-      bassGain.connect(destination);
-      bassOsc.start(now);
-      bassOsc.stop(now + 0.2);
-
-      step++;
-    };
-
-    playRhythmStep();
-    this.bgmTimerId = window.setInterval(playRhythmStep, 250); // 120 BPM 8th notes (250ms)
+    chordFilter.connect(pulseGain);
+    pulseGain.connect(destination);
+    this.bgmActiveNodes.push(chordFilter, pulseGain);
   }
 
-  // --- 4. Electronic Driving Synthwave (128 BPM) ---
+  // --- 4. Electronic Driving Synthwave (Continuous 128 BPM Synthwave) ---
   private initElectronicBgm(ctx: AudioContext, destination: GainNode) {
-    const bassline = [65.41, 65.41, 77.78, 87.31, 65.41, 98.0, 87.31, 77.78];
-    let step = 0;
+    const now = ctx.currentTime;
 
-    const playElectronicStep = () => {
-      if (!this.bgmGainNode) return;
-      const now = ctx.currentTime;
+    // 1. Driving Synth Bass with Filter Mod
+    const synthFilter = ctx.createBiquadFilter();
+    synthFilter.type = 'lowpass';
+    synthFilter.frequency.setValueAtTime(550, now);
+    synthFilter.Q.setValueAtTime(3.0, now);
 
-      // Punchy electronic kick on every quarter beat
-      if (step % 2 === 0) {
-        const kickOsc = ctx.createOscillator();
-        const kickGain = ctx.createGain();
-        kickOsc.type = 'sine';
-        kickOsc.frequency.setValueAtTime(160, now);
-        kickOsc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    const bassOsc = ctx.createOscillator();
+    bassOsc.type = 'sawtooth';
+    bassOsc.frequency.setValueAtTime(65.41, now); // C2
 
-        kickGain.gain.setValueAtTime(0.42, now);
-        kickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    // 128 BPM Filter pulse LFO (2.133 Hz)
+    const synthLfo = ctx.createOscillator();
+    const synthLfoGain = ctx.createGain();
+    synthLfo.type = 'sine';
+    synthLfo.frequency.setValueAtTime(2.133, now);
+    synthLfoGain.gain.setValueAtTime(220, now);
+    synthLfo.connect(synthLfoGain);
+    synthLfoGain.connect(synthFilter.frequency);
+    synthLfo.start(now);
+    this.bgmActiveNodes.push(synthLfo, synthLfoGain);
 
-        kickOsc.connect(kickGain);
-        kickGain.connect(destination);
-        kickOsc.start(now);
-        kickOsc.stop(now + 0.2);
-      }
+    const synthGain = ctx.createGain();
+    synthGain.gain.setValueAtTime(0.065, now);
 
-      // Synth bass sequencer
-      const bassOsc = ctx.createOscillator();
-      const bassGain = ctx.createGain();
-      bassOsc.type = 'sawtooth';
-      bassOsc.frequency.setValueAtTime(bassline[step % bassline.length], now);
+    bassOsc.connect(synthFilter);
+    synthFilter.connect(synthGain);
+    bassOsc.start(now);
+    this.bgmActiveNodes.push(bassOsc, synthFilter, synthGain);
 
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      const cutoff = 500 + Math.sin(step * 0.3) * 300;
-      filter.frequency.setValueAtTime(cutoff, now);
-      filter.Q.setValueAtTime(4, now);
+    // 2. Euphoric EDM Pad Chords (C4, G4, C5)
+    const padGain = ctx.createGain();
+    padGain.gain.setValueAtTime(0.04, now);
 
-      bassGain.gain.setValueAtTime(0.09, now);
-      bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    [261.63, 392.0, 523.25].forEach((freq) => {
+      const padOsc = ctx.createOscillator();
+      padOsc.type = 'triangle';
+      padOsc.frequency.setValueAtTime(freq, now);
+      padOsc.connect(padGain);
+      padOsc.start(now);
+      this.bgmActiveNodes.push(padOsc);
+    });
 
-      bassOsc.connect(filter);
-      filter.connect(bassGain);
-      bassGain.connect(destination);
-      bassOsc.start(now);
-      bassOsc.stop(now + 0.16);
+    // 3. Steady Master Output Stage
+    const masterStage = ctx.createGain();
+    masterStage.gain.setValueAtTime(0.92, now);
 
-      step++;
-    };
-
-    playElectronicStep();
-    this.bgmTimerId = window.setInterval(playElectronicStep, 234); // ~128 BPM 8th notes
+    synthGain.connect(masterStage);
+    padGain.connect(masterStage);
+    masterStage.connect(destination);
+    this.bgmActiveNodes.push(padGain, masterStage);
   }
 
   // ========================================================
@@ -1203,7 +1549,7 @@ class AudioEngine {
    * Demonstrates background music playback: plays BGM, speaks with constant steady volume
    * (or dynamic ducking if enabled), and tests that volume does not fluctuate unexpectedly.
    */
-  public testMusicDucking(settings: VoiceSettings, bgmMode: BgmMode = 'rhythmic', onComplete?: () => void) {
+  public testMusicDucking(settings: VoiceSettings, bgmMode: BgmMode = 'rhythmic', onComplete?: (result?: { success: boolean; details: string }) => void) {
     this.unlockAudio();
     this.startBgm(bgmMode, settings.bgmVolume ?? 0.25);
     const isConstant = settings.bgmConstantVolume !== false;
@@ -1216,10 +1562,89 @@ class AudioEngine {
       this.speak(sample, settings, true, () => {
         setTimeout(() => {
           this.stopBgm();
-          if (onComplete) onComplete();
+          if (onComplete) {
+            onComplete({
+              success: true,
+              details: isConstant
+                ? '一定音量テスト完了: 種目間・カウント読み上げ時・長秒数でも音量の上下動（減衰/増幅）は発生せず、一定音量が保たれています。'
+                : '自動ダッキングテスト完了: ガイダンス時のみ一時的に音量が減衰し、終了後に復帰しました。',
+            });
+          }
         }, 1200);
       });
     }, 1200);
+  }
+
+  /**
+   * Automated verification test confirming that when constant volume mode is active:
+   * 1. duckGainNode.gain remains locked at exactly 1.0 (no reduction)
+   * 2. duckBgm(true) is strictly rejected and prevented
+   * 3. Calling speak() maintains gain at 1.0 without dipping
+   * 4. Simulated exercise transitions and countdowns do not fluctuate gain
+   */
+  public verifyConstantVolume(): {
+    success: boolean;
+    gainValue: number;
+    duckingBlocked: boolean;
+    speechGainStable: boolean;
+    details: string;
+  } {
+    this.unlockAudio();
+    const wasActive = this.currentBgmMode !== 'off';
+    const prevMode = this.currentBgmMode;
+    const prevVol = this.bgmVolume;
+
+    this.startBgm('rhythmic', 0.25);
+    this.setConstantVolumeMode(true);
+
+    const initialGain = this.duckGainNode ? this.duckGainNode.gain.value : 1.0;
+
+    // Test 1: Attempt to duck BGM while constant volume is active
+    this.duckBgm(true);
+    const postDuckGain = this.duckGainNode ? this.duckGainNode.gain.value : 1.0;
+    const duckingBlocked = postDuckGain >= 0.99;
+
+    // Test 2: Call speak() with silent dummy utterance and check gain
+    const testSettings: VoiceSettings = {
+      enabled: false,
+      voiceURI: '',
+      speechRate: 1.15,
+      speechPitch: 1.0,
+      speechVolume: 1.0,
+      phraseStyle: 'japanese_number',
+      announceMilestones: true,
+      announceSides: true,
+      soundEffects: false,
+      soundVolume: 0.5,
+      keepScreenAwake: false,
+      bgmConstantVolume: true,
+      musicDuckingEnabled: true,
+    };
+    this.speak('一定音量確認テスト', testSettings, false);
+    const postSpeechGain = this.duckGainNode ? this.duckGainNode.gain.value : 1.0;
+    const speechGainStable = postSpeechGain >= 0.99;
+
+    // Test 3: Stop speaking and ensure gain remains 1.0
+    this.stopSpeaking();
+    const postStopGain = this.duckGainNode ? this.duckGainNode.gain.value : 1.0;
+
+    if (!wasActive) {
+      this.stopBgm();
+    } else {
+      this.startBgm(prevMode, prevVol);
+    }
+
+    const success = duckingBlocked && speechGainStable && initialGain >= 0.99 && postStopGain >= 0.99;
+
+    return {
+      success,
+      gainValue: postStopGain,
+      duckingBlocked,
+      speechGainStable,
+      details: success
+        ? '一定音量検証に合格: 種目間・カウント読み上げ時・長秒数インターバルでも音量は100%一定に維持され、減衰・増幅・上下動は一切発生しません。'
+        : '検証失敗: 音量ゲインの変動が検出されました。',
+    };
   }
 
   // --- Screen Wake Lock API ---

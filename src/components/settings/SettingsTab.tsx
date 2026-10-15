@@ -82,23 +82,35 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const handleSetMaleTone = () => {
-    update({ speechPitch: 0.78, speechRate: 1.15, voiceCharacter: 'strict' });
+    const maleVoice = audioEngine.findMaleJapaneseVoice();
+    const patch: Partial<VoiceSettings> = {
+      speechPitch: 0.72,
+      speechRate: 0.98,
+      voiceCharacter: 'strict',
+      voiceURI: maleVoice ? maleVoice.voiceURI : '',
+    };
+    update(patch);
     setActivePresetId('strict');
-    audioEngine.speak('男性コーチ風の低音ボイスに設定しました。１、２、３、スタート！', {
+    audioEngine.speak('男性コーチの低音ボイスに設定しました。１、２、３、スタート！', {
       ...settings,
-      speechPitch: 0.78,
-      speechRate: 1.15,
+      ...patch,
       enabled: true,
     });
   };
 
   const handleSetFemaleTone = () => {
-    update({ speechPitch: 1.18, speechRate: 1.15, voiceCharacter: 'natural' });
+    const femaleVoice = audioEngine.findFemaleJapaneseVoice();
+    const patch: Partial<VoiceSettings> = {
+      speechPitch: 1.15,
+      speechRate: 0.98,
+      voiceCharacter: 'natural',
+      voiceURI: femaleVoice ? femaleVoice.voiceURI : '',
+    };
+    update(patch);
     setActivePresetId('natural');
-    audioEngine.speak('女性トレーナー風のクリアボイスに設定しました。１、２、３、スタート！', {
+    audioEngine.speak('女性トレーナーのクリアボイスに設定しました。１、２、３、スタート！', {
       ...settings,
-      speechPitch: 1.18,
-      speechRate: 1.15,
+      ...patch,
       enabled: true,
     });
   };
@@ -150,6 +162,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const displayedVoices = showAllVoices ? voices : japaneseVoices;
   const [isPlayingDuckingTest, setIsPlayingDuckingTest] = useState(false);
+  const [duckingTestResult, setDuckingTestResult] = useState<string | null>(null);
 
   const update = (patch: Partial<VoiceSettings>) => {
     const updated = { ...settings, ...patch };
@@ -159,8 +172,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const handleTestDucking = () => {
     setIsPlayingDuckingTest(true);
-    audioEngine.testMusicDucking(settings, settings.bgmMode || 'rhythmic', () => {
+    setDuckingTestResult(null);
+    audioEngine.testMusicDucking(settings, settings.bgmMode || 'rhythmic', (res) => {
       setIsPlayingDuckingTest(false);
+      if (res?.details) {
+        setDuckingTestResult(res.details);
+      }
     });
   };
 
@@ -952,6 +969,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               : '🎧 バックグラウンド音楽再生の試聴テスト'}
           </span>
         </button>
+
+        {duckingTestResult && (
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] leading-relaxed flex items-start gap-2">
+            <span className="text-emerald-400 font-bold text-xs shrink-0">✓</span>
+            <span>{duckingTestResult}</span>
+          </div>
+        )}
       </div>
 
       {/* Phonetic Pronunciation & Custom Reading Dictionary Card */}

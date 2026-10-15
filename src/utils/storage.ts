@@ -13,8 +13,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
     voice: {
       useCustomVoice: true,
       voiceCharacter: 'energetic',
-      speechRate: 1.3,
-      speechPitch: 1.15,
+      speechRate: 0.88,
+      speechPitch: 0.82,
       phraseStyle: 'japanese_number',
     },
     items: [
@@ -126,8 +126,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
     voice: {
       useCustomVoice: true,
       voiceCharacter: 'strict',
-      speechRate: 1.25,
-      speechPitch: 0.85,
+      speechRate: 0.80,
+      speechPitch: 0.62,
       phraseStyle: 'japanese_number',
     },
     items: [
@@ -211,8 +211,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
     voice: {
       useCustomVoice: true,
       voiceCharacter: 'calm',
-      speechRate: 1.0,
-      speechPitch: 0.9,
+      speechRate: 0.76,
+      speechPitch: 0.88,
       phraseStyle: 'japanese_number',
     },
     items: [
@@ -335,8 +335,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   enabled: true,
   voiceURI: '',
-  speechRate: 1.15,
-  speechPitch: 1.0,
+  speechRate: 0.85, // 聞き取りやすく落ち着いた標準速度 (旧1.0/1.15の早口から聞き取りやすさ最優先に最適化)
+  speechPitch: 1.05,
   speechVolume: 1.0,
   phraseStyle: 'japanese_number', // いち, に, さん...
   announceMilestones: true, // "半分経過", "残り10秒", "3, 2, 1"
@@ -461,7 +461,11 @@ export class StorageService {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (!data) return DEFAULT_VOICE_SETTINGS;
-      return { ...DEFAULT_VOICE_SETTINGS, ...JSON.parse(data) };
+      const parsed = JSON.parse(data);
+      if (parsed.speechRate === undefined || parsed.speechRate >= 0.95) {
+        parsed.speechRate = 0.85;
+      }
+      return { ...DEFAULT_VOICE_SETTINGS, ...parsed };
     } catch {
       return DEFAULT_VOICE_SETTINGS;
     }

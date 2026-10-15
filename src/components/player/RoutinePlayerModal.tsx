@@ -80,6 +80,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       audioEngine.stopBgm();
     } else {
       audioEngine.startBgm(mode, voiceSettings.bgmVolume ?? 0.25);
+      audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
     }
   };
 
@@ -157,6 +158,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     setCurrentReps(0);
     setIsPaused(false);
     announcedRefs.current.clear();
+    audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
 
     const totalSets = item.sets || 1;
     const setNotice = totalSets > 1 ? `第${setNum}セット、` : '';
@@ -411,6 +413,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       setPhase('rest');
       setRemainingSeconds(intervalSec);
       announcedRefs.current.clear();
+      audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
 
       if (hasMoreSets) {
         audioEngine.speak(
