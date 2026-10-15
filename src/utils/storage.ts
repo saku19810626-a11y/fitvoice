@@ -349,6 +349,10 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   soundEffects: true,
   soundVolume: 0.8,
   keepScreenAwake: true,
+  musicDuckingEnabled: true, // バックグラウンド音楽と同時再生
+  bgmConstantVolume: true, // バックグラウンド音楽を一定の音量で維持（音量の上下動・変動を防止） (デフォルト: true)
+  bgmMode: 'off',
+  bgmVolume: 0.25,
 };
 
 const STORAGE_KEYS = {

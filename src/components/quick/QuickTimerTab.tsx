@@ -57,14 +57,26 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   const [paceSeconds, setPaceSeconds] = useState(3.0);
   const pacerRef = useRef<number | null>(null);
 
-  // Keep screen awake
+  // Keep screen awake & keep audio session alive in background
   useEffect(() => {
     if (isTimerRunning || isAutoPacing) {
       if (voiceSettings.keepScreenAwake) audioEngine.enableWakeLock();
+      audioEngine.setConstantVolumeMode(voiceSettings.bgmConstantVolume !== false);
+      audioEngine.startBackgroundAudioSession('FITVOICE クイックタイマー', 'クイックトレーニング');
+      if (voiceSettings.bgmMode && voiceSettings.bgmMode !== 'off') {
+        audioEngine.startBgm(voiceSettings.bgmMode, voiceSettings.bgmVolume ?? 0.25);
+      }
     } else {
       audioEngine.releaseWakeLock();
+      audioEngine.stopBgm();
+      audioEngine.stopBackgroundAudioSession();
     }
-  }, [isTimerRunning, isAutoPacing, voiceSettings.keepScreenAwake]);
+
+    return () => {
+      audioEngine.stopBgm();
+      audioEngine.stopBackgroundAudioSession();
+    };
+  }, [isTimerRunning, isAutoPacing, voiceSettings.keepScreenAwake, voiceSettings.bgmMode, voiceSettings.bgmVolume]);
 
   // ==========================================
   // Time Mode Logic

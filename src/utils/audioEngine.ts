@@ -1,4 +1,4 @@
-import { VoiceSettings, RoutineVoiceOverride } from '../types';
+import { VoiceSettings, RoutineVoiceOverride, BgmMode } from '../types';
 import { StorageService } from './storage';
 
 // Built-in phonetic pronunciation dictionary for exercise, fitness, and anatomical terminology
@@ -313,6 +313,17 @@ class AudioEngine {
   private activeUtterances: Set<SpeechSynthesisUtterance> = new Set();
   private isUnlocked = false;
 
+  // Background Audio & Workout BGM Ducking Engine
+  private bgmGainNode: GainNode | null = null;
+  private duckGainNode: GainNode | null = null;
+  private currentBgmMode: BgmMode = 'off';
+  private bgmVolume = 0.25;
+  private bgmTimerId: number | null = null;
+  private bgmActiveNodes: Array<AudioNode | { stop: () => void }> = [];
+  private silentAudioEl: HTMLAudioElement | null = null;
+  private isBackgroundSessionActive = false;
+  private constantVolumeMode = true; // FITVOICE起動中は音量を一定に維持（大きくなったり小さくなったりしない）
+
   constructor() {
     this.initVoices();
   }
@@ -592,6 +603,14 @@ class AudioEngine {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     try {
+      // Check if user wants steady volume (default) or dynamic ducking
+      const isConstantVol = settings.bgmConstantVolume !== false;
+      this.constantVolumeMode = isConstantVol;
+
+      if (!isConstantVol && settings.musicDuckingEnabled) {
+        this.duckBgm(true);
+      }
+
       // iOS Safari background pause fix
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
@@ -604,10 +623,12 @@ class AudioEngine {
 
       const phoneticText = this.applyPhonetics(text);
       const utterance = new SpeechSynthesisUtterance(phoneticText);
-      // Ensure speed is crisp and athletic (minimum 1.05x to prevent sluggish voice delays)
-      utterance.rate = Math.max(0.8, Math.min(1.6, (settings.speechRate || 1.15) * 1.02));
+
+      // Boost voice volume & rate slightly when playing along with background music so voice cuts through
+      const baseVol = settings.speechVolume ?? 1.0;
+      utterance.rate = Math.max(0.85, Math.min(1.6, (settings.speechRate || 1.15) * 1.03));
       utterance.pitch = Math.max(0.6, Math.min(1.5, settings.speechPitch || 1.0));
-      utterance.volume = Math.max(0.1, Math.min(1.0, settings.speechVolume || 1.0));
+      utterance.volume = Math.max(0.3, Math.min(1.0, baseVol));
 
       const voices = this.getAvailableVoices();
       if (settings.voiceURI) {
@@ -633,6 +654,10 @@ class AudioEngine {
 
       const cleanup = () => {
         this.activeUtterances.delete(utterance);
+        // Restore BGM only if dynamic ducking was used
+        if (!isConstantVol && settings.musicDuckingEnabled) {
+          this.duckBgm(false);
+        }
         if (onEndCallback) {
           try {
             onEndCallback();
@@ -659,7 +684,7 @@ class AudioEngine {
         window.speechSynthesis.speak(utterance);
       }
     } catch {
-      // Error handling
+      this.duckBgm(false);
     }
   }
 
@@ -745,6 +770,456 @@ class AudioEngine {
     const cleanName = routineName.trim() || 'トレーニング';
     const message = `「${cleanName}」の音声です。${charPreset.samplePhrase}`;
     this.speak(message, { ...effective, enabled: true }, true);
+  }
+
+  // ========================================================
+  // --- Background Music (BGM) & Audio Ducking Engine ---
+  // ========================================================
+
+  public getCurrentBgmMode(): BgmMode {
+    return this.currentBgmMode;
+  }
+
+  public getCurrentBgmVolume(): number {
+    return this.bgmVolume;
+  }
+
+  public setBgmVolume(volume: number) {
+    this.bgmVolume = Math.max(0.02, Math.min(0.8, volume));
+    if (this.bgmGainNode && this.audioCtx) {
+      const now = this.audioCtx.currentTime;
+      this.bgmGainNode.gain.cancelScheduledValues(now);
+      this.bgmGainNode.gain.linearRampToValueAtTime(this.bgmVolume, now + 0.1);
+    }
+  }
+
+  public setConstantVolumeMode(enabled: boolean) {
+    this.constantVolumeMode = enabled;
+  }
+
+  public isConstantVolumeMode(): boolean {
+    return this.constantVolumeMode;
+  }
+
+  /**
+   * Duck internal BGM gain smoothly down to 18% during voice guidance
+   * and restore back to 100% when voice guidance ends.
+   * When constantVolumeMode is active, volume is kept steady without any fluctuations.
+   */
+  public duckBgm(duck: boolean) {
+    if (this.constantVolumeMode) return; // FITVOICE起動中は一定音量を維持（音量の上下動を防止）
+    if (!this.duckGainNode || !this.audioCtx) return;
+    try {
+      const now = this.audioCtx.currentTime;
+      this.duckGainNode.gain.cancelScheduledValues(now);
+      this.duckGainNode.gain.setValueAtTime(this.duckGainNode.gain.value, now);
+      if (duck) {
+        // Fast, smooth ducking down to 18% volume within 70ms
+        this.duckGainNode.gain.linearRampToValueAtTime(0.18, now + 0.07);
+      } else {
+        // Gentle, seamless fade-back to 100% volume over 300ms
+        this.duckGainNode.gain.linearRampToValueAtTime(1.0, now + 0.3);
+      }
+    } catch {}
+  }
+
+  /**
+   * Start built-in workout background music with real-time Web Audio synthesis.
+   * Completely self-contained, zero network latency, offline-ready.
+   */
+  public startBgm(mode: BgmMode = 'rhythmic', volume = 0.25) {
+    this.stopBgm();
+    this.currentBgmMode = mode;
+    this.bgmVolume = Math.max(0.02, Math.min(0.8, volume));
+
+    if (mode === 'off' || typeof window === 'undefined') return;
+
+    try {
+      const ctx = this.getAudioContext();
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+
+      // Master BGM gain node
+      const masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(this.bgmVolume, ctx.currentTime);
+
+      // Dedicated ducking gain node (1.0 -> 0.18 -> 1.0)
+      const duckGain = ctx.createGain();
+      duckGain.gain.setValueAtTime(1.0, ctx.currentTime);
+
+      duckGain.connect(masterGain);
+      masterGain.connect(ctx.destination);
+
+      this.bgmGainNode = masterGain;
+      this.duckGainNode = duckGain;
+
+      if (mode === 'ambient') {
+        this.initAmbientBgm(ctx, duckGain);
+      } else if (mode === 'lofi') {
+        this.initLofiBgm(ctx, duckGain);
+      } else if (mode === 'rhythmic') {
+        this.initRhythmicBgm(ctx, duckGain);
+      } else if (mode === 'electronic') {
+        this.initElectronicBgm(ctx, duckGain);
+      }
+    } catch {
+      // AudioContext unavailable
+    }
+  }
+
+  public stopBgm() {
+    if (this.bgmTimerId !== null) {
+      window.clearInterval(this.bgmTimerId);
+      this.bgmTimerId = null;
+    }
+
+    // Stop and disconnect all active BGM oscillator/gain nodes
+    this.bgmActiveNodes.forEach((node) => {
+      try {
+        if ('stop' in node && typeof node.stop === 'function') {
+          node.stop();
+        }
+        if ('disconnect' in node && typeof node.disconnect === 'function') {
+          node.disconnect();
+        }
+      } catch {}
+    });
+    this.bgmActiveNodes = [];
+
+    if (this.bgmGainNode) {
+      try {
+        this.bgmGainNode.disconnect();
+      } catch {}
+      this.bgmGainNode = null;
+    }
+
+    if (this.duckGainNode) {
+      try {
+        this.duckGainNode.disconnect();
+      } catch {}
+      this.duckGainNode = null;
+    }
+
+    this.currentBgmMode = 'off';
+  }
+
+  // --- 1. Ambient Binaural Flow ---
+  private initAmbientBgm(ctx: AudioContext, destination: GainNode) {
+    const freqs = [108, 162, 216, 324]; // Harmonic sacred 432Hz fifths & octaves
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(450, ctx.currentTime);
+
+    freqs.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(f + (i * 0.4), ctx.currentTime); // gentle detuning for lush stereo warmth
+
+      const vol = 0.22 / freqs.length;
+      gain.gain.setValueAtTime(vol, ctx.currentTime);
+
+      osc.connect(gain);
+      gain.connect(filter);
+      osc.start();
+      this.bgmActiveNodes.push(osc, gain);
+    });
+
+    filter.connect(destination);
+    this.bgmActiveNodes.push(filter);
+  }
+
+  // --- 2. Lo-Fi Chill Beats & Chords ---
+  private initLofiBgm(ctx: AudioContext, destination: GainNode) {
+    const chords = [
+      [220.0, 261.63, 329.63, 392.0], // Am7
+      [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      [130.81, 164.81, 196.0, 246.94], // Cmaj7
+      [196.0, 246.94, 293.66, 349.23], // G7
+    ];
+    let chordIdx = 0;
+
+    const playChordStep = () => {
+      if (!this.bgmGainNode) return;
+      const now = ctx.currentTime;
+      const currentNotes = chords[chordIdx % chords.length];
+      chordIdx++;
+
+      // Soft sub-bass kick on downbeat
+      const kickOsc = ctx.createOscillator();
+      const kickGain = ctx.createGain();
+      kickOsc.type = 'sine';
+      kickOsc.frequency.setValueAtTime(90, now);
+      kickOsc.frequency.exponentialRampToValueAtTime(38, now + 0.35);
+
+      kickGain.gain.setValueAtTime(0.35, now);
+      kickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+
+      kickOsc.connect(kickGain);
+      kickGain.connect(destination);
+      kickOsc.start(now);
+      kickOsc.stop(now + 0.4);
+
+      // Warm vintage low-passed chord
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(650, now);
+
+      currentNotes.forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.06, now + 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
+
+        osc.connect(gain);
+        gain.connect(filter);
+        osc.start(now);
+        osc.stop(now + 1.5);
+      });
+
+      filter.connect(destination);
+    };
+
+    playChordStep();
+    this.bgmTimerId = window.setInterval(playChordStep, 1600); // ~75 BPM
+  }
+
+  // --- 3. Rhythmic Workout Pulse (120 BPM) ---
+  private initRhythmicBgm(ctx: AudioContext, destination: GainNode) {
+    const bassNotes = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+    let step = 0;
+
+    const playRhythmStep = () => {
+      if (!this.bgmGainNode) return;
+      const now = ctx.currentTime;
+      const isDownbeat = step % 4 === 0;
+      const isBackbeat = step % 4 === 2;
+
+      // 1. Kick on downbeats (beats 1 & 3)
+      if (isDownbeat || isBackbeat) {
+        const kickOsc = ctx.createOscillator();
+        const kickGain = ctx.createGain();
+        kickOsc.type = 'sine';
+        kickOsc.frequency.setValueAtTime(140, now);
+        kickOsc.frequency.exponentialRampToValueAtTime(45, now + 0.2);
+
+        kickGain.gain.setValueAtTime(isDownbeat ? 0.45 : 0.3, now);
+        kickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+        kickOsc.connect(kickGain);
+        kickGain.connect(destination);
+        kickOsc.start(now);
+        kickOsc.stop(now + 0.25);
+      }
+
+      // 2. Offbeat Hi-Hat tick on eighth notes
+      const hatOsc = ctx.createOscillator();
+      const hatGain = ctx.createGain();
+      hatOsc.type = 'square';
+      hatOsc.frequency.setValueAtTime(3500 + (step % 2) * 500, now);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(4000, now);
+
+      hatGain.gain.setValueAtTime(0.04, now);
+      hatGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+
+      hatOsc.connect(filter);
+      filter.connect(hatGain);
+      hatGain.connect(destination);
+      hatOsc.start(now);
+      hatOsc.stop(now + 0.06);
+
+      // 3. Cadence Bass Pulse
+      const bassOsc = ctx.createOscillator();
+      const bassGain = ctx.createGain();
+      bassOsc.type = 'sawtooth';
+      const bassFreq = bassNotes[step % bassNotes.length];
+      bassOsc.frequency.setValueAtTime(bassFreq, now);
+
+      const bassFilter = ctx.createBiquadFilter();
+      bassFilter.type = 'lowpass';
+      bassFilter.frequency.setValueAtTime(400, now);
+
+      bassGain.gain.setValueAtTime(0.08, now);
+      bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+
+      bassOsc.connect(bassFilter);
+      bassFilter.connect(bassGain);
+      bassGain.connect(destination);
+      bassOsc.start(now);
+      bassOsc.stop(now + 0.2);
+
+      step++;
+    };
+
+    playRhythmStep();
+    this.bgmTimerId = window.setInterval(playRhythmStep, 250); // 120 BPM 8th notes (250ms)
+  }
+
+  // --- 4. Electronic Driving Synthwave (128 BPM) ---
+  private initElectronicBgm(ctx: AudioContext, destination: GainNode) {
+    const bassline = [65.41, 65.41, 77.78, 87.31, 65.41, 98.0, 87.31, 77.78];
+    let step = 0;
+
+    const playElectronicStep = () => {
+      if (!this.bgmGainNode) return;
+      const now = ctx.currentTime;
+
+      // Punchy electronic kick on every quarter beat
+      if (step % 2 === 0) {
+        const kickOsc = ctx.createOscillator();
+        const kickGain = ctx.createGain();
+        kickOsc.type = 'sine';
+        kickOsc.frequency.setValueAtTime(160, now);
+        kickOsc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+
+        kickGain.gain.setValueAtTime(0.42, now);
+        kickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+
+        kickOsc.connect(kickGain);
+        kickGain.connect(destination);
+        kickOsc.start(now);
+        kickOsc.stop(now + 0.2);
+      }
+
+      // Synth bass sequencer
+      const bassOsc = ctx.createOscillator();
+      const bassGain = ctx.createGain();
+      bassOsc.type = 'sawtooth';
+      bassOsc.frequency.setValueAtTime(bassline[step % bassline.length], now);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      const cutoff = 500 + Math.sin(step * 0.3) * 300;
+      filter.frequency.setValueAtTime(cutoff, now);
+      filter.Q.setValueAtTime(4, now);
+
+      bassGain.gain.setValueAtTime(0.09, now);
+      bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+
+      bassOsc.connect(filter);
+      filter.connect(bassGain);
+      bassGain.connect(destination);
+      bassOsc.start(now);
+      bassOsc.stop(now + 0.16);
+
+      step++;
+    };
+
+    playElectronicStep();
+    this.bgmTimerId = window.setInterval(playElectronicStep, 234); // ~128 BPM 8th notes
+  }
+
+  // ========================================================
+  // --- Background Audio Session & MediaSession Support ---
+  // ========================================================
+
+  /**
+   * Starts an inaudible audio carrier track so mobile Safari/Chrome preserves
+   * active media status, preventing background timer freeze or speech interruption
+   * while Spotify, Apple Music, or external apps are playing in background.
+   */
+  public startBackgroundAudioSession(title = 'FITVOICE 音声ガイダンス', subtitle = 'ワークアウト実行中') {
+    if (typeof window === 'undefined') return;
+    this.isBackgroundSessionActive = true;
+
+    try {
+      if (!this.silentAudioEl && typeof document !== 'undefined') {
+        const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+        this.silentAudioEl = document.createElement('audio');
+        this.silentAudioEl.src = SILENT_WAV;
+        this.silentAudioEl.loop = true;
+        this.silentAudioEl.volume = 0.001; // Virtually inaudible carrier
+        this.silentAudioEl.setAttribute('playsinline', 'true');
+        this.silentAudioEl.setAttribute('webkit-playsinline', 'true');
+      }
+
+      if (this.silentAudioEl) {
+        this.silentAudioEl.play().catch(() => {});
+      }
+    } catch {}
+
+    this.updateMediaSession(title, subtitle);
+  }
+
+  public stopBackgroundAudioSession() {
+    this.isBackgroundSessionActive = false;
+    if (this.silentAudioEl) {
+      try {
+        this.silentAudioEl.pause();
+      } catch {}
+    }
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.playbackState = 'paused';
+      } catch {}
+    }
+  }
+
+  public updateMediaSession(title: string, subtitle = 'FITVOICE トレーナー') {
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title,
+          artist: 'FITVOICE トレーニングコーチ',
+          album: subtitle,
+        });
+        navigator.mediaSession.playbackState = 'playing';
+      } catch {}
+    }
+  }
+
+  public setMediaSessionActionHandlers(handlers: {
+    onPlay?: () => void;
+    onPause?: () => void;
+    onNext?: () => void;
+    onPrev?: () => void;
+  }) {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      if (handlers.onPlay) {
+        navigator.mediaSession.setActionHandler('play', handlers.onPlay);
+      }
+      if (handlers.onPause) {
+        navigator.mediaSession.setActionHandler('pause', handlers.onPause);
+      }
+      if (handlers.onNext) {
+        navigator.mediaSession.setActionHandler('nexttrack', handlers.onNext);
+      }
+      if (handlers.onPrev) {
+        navigator.mediaSession.setActionHandler('previoustrack', handlers.onPrev);
+      }
+    } catch {}
+  }
+
+  /**
+   * Demonstrates background music playback: plays BGM, speaks with constant steady volume
+   * (or dynamic ducking if enabled), and tests that volume does not fluctuate unexpectedly.
+   */
+  public testMusicDucking(settings: VoiceSettings, bgmMode: BgmMode = 'rhythmic', onComplete?: () => void) {
+    this.unlockAudio();
+    this.startBgm(bgmMode, settings.bgmVolume ?? 0.25);
+    const isConstant = settings.bgmConstantVolume !== false;
+    this.setConstantVolumeMode(isConstant);
+
+    setTimeout(() => {
+      const sample = isConstant
+        ? 'FITVOICE起動中はバックグラウンド音楽を一定の音量で維持します。種目間や読み上げでも音量が大きくなったり小さくなったりせず、スムーズに流れます。'
+        : '音声ガイダンスに合わせて、音楽の音量が自動で一時的に下がります。案内が終わると元に戻ります。';
+      this.speak(sample, settings, true, () => {
+        setTimeout(() => {
+          this.stopBgm();
+          if (onComplete) onComplete();
+        }, 1200);
+      });
+    }, 1200);
   }
 
   // --- Screen Wake Lock API ---

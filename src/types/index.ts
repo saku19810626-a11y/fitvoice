@@ -37,6 +37,8 @@ export interface CustomRoutine {
 
 export type PhraseStyle = 'japanese_number' | 'japanese_count' | 'japanese_short' | 'english';
 
+export type BgmMode = 'off' | 'lofi' | 'rhythmic' | 'electronic' | 'ambient';
+
 export interface VoiceSettings {
   enabled: boolean;
   voiceURI: string;
@@ -54,4 +56,8 @@ export interface VoiceSettings {
   soundEffects: boolean; // Beep / chime alerts
   soundVolume: number;
   keepScreenAwake: boolean; // Screen Wake Lock API
+  musicDuckingEnabled?: boolean; // 外部音楽(Spotify/Apple Music等)の同時再生 (デフォルト: true)
+  bgmConstantVolume?: boolean; // バックグラウンド音楽を一定音量で維持（音量の上下動・変動を防止） (デフォルト: true)
+  bgmMode?: BgmMode; // 内蔵ワークアウトBGM ('off' | 'lofi' | 'rhythmic' | 'electronic' | 'ambient')
+  bgmVolume?: number; // 内蔵BGM音量 0.05 - 0.5 (デフォルト: 0.25)
 }

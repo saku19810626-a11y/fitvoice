@@ -23,8 +23,11 @@ import {
   ExternalLink,
   HelpCircle,
   RefreshCw,
+  Headphones,
+  Music,
+  Radio,
 } from 'lucide-react';
-import { VoiceSettings, PhraseStyle, CustomRoutine } from '../../types';
+import { VoiceSettings, PhraseStyle, CustomRoutine, BgmMode } from '../../types';
 import {
   audioEngine,
   VOICE_CHARACTER_PRESETS,
@@ -146,11 +149,19 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   );
 
   const displayedVoices = showAllVoices ? voices : japaneseVoices;
+  const [isPlayingDuckingTest, setIsPlayingDuckingTest] = useState(false);
 
   const update = (patch: Partial<VoiceSettings>) => {
     const updated = { ...settings, ...patch };
     onUpdateSettings(updated);
     StorageService.saveVoiceSettings(updated);
+  };
+
+  const handleTestDucking = () => {
+    setIsPlayingDuckingTest(true);
+    audioEngine.testMusicDucking(settings, settings.bgmMode || 'rhythmic', () => {
+      setIsPlayingDuckingTest(false);
+    });
   };
 
   const handleTestVoice = (customSettings?: VoiceSettings, customSample?: string) => {
@@ -744,6 +755,203 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             達成完了音（ファンファーレ）の試聴
           </button>
         </div>
+      </div>
+
+      {/* 3. Background Music & Steady Volume Settings Card */}
+      <div className="bg-gradient-to-br from-indigo-950/70 via-slate-900 to-slate-950 rounded-3xl border border-indigo-500/40 p-5 space-y-4 shadow-xl">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                <Headphones className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+                  <span>バックグラウンド音楽再生 ＆ 音量設定</span>
+                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
+                    一定音量維持
+                  </span>
+                </h3>
+              </div>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed pt-1">
+              種目間や読み上げ間隔によって音楽が大きくなったり小さくなったりするのを防ぎ、FITVOICE起動中はずっと一定の音量で快適に流れます。
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-slate-950/80 rounded-2xl p-4 border border-slate-800 space-y-3.5 text-xs">
+          {/* Constant Volume vs Dynamic Ducking Selection */}
+          <div className="space-y-2 pb-3 border-b border-slate-800">
+            <div className="flex items-center justify-between">
+              <div className="font-bold text-white flex items-center gap-1.5 text-xs">
+                <Volume2 className="w-4 h-4 text-emerald-400" />
+                <span>音楽音量の再生モード</span>
+              </div>
+              <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                {settings.bgmConstantVolume !== false ? '一定音量（推奨）' : '音量自動減衰'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  update({ bgmConstantVolume: true });
+                  audioEngine.setConstantVolumeMode(true);
+                }}
+                className={`p-3 rounded-2xl text-left transition-all border ${
+                  settings.bgmConstantVolume !== false
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-white shadow-sm'
+                    : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-bold text-xs flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <span>一定音量モード（推奨）</span>
+                  </span>
+                  <span className="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded font-bold">
+                    変動なし
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-300 leading-relaxed">
+                  種目間やカウント時も音量が急に変化せず、一定の音量でスムーズに音楽が流れ続けます。
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  update({ bgmConstantVolume: false, musicDuckingEnabled: true });
+                  audioEngine.setConstantVolumeMode(false);
+                }}
+                className={`p-3 rounded-2xl text-left transition-all border ${
+                  settings.bgmConstantVolume === false
+                    ? 'bg-indigo-500/15 border-indigo-500/50 text-white shadow-sm'
+                    : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-bold text-xs flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-indigo-400" />
+                    <span>自動ダッキングモード</span>
+                  </span>
+                  <span className="text-[9px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.2 rounded font-bold">
+                    一時減衰
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-300 leading-relaxed">
+                  ガイダンス読み上げの瞬間だけ音楽を自動的に小さくし、終了後に戻します。
+                </p>
+              </button>
+            </div>
+          </div>
+
+          {/* External Music Simultaneous Playback */}
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <div className="font-bold text-white flex items-center gap-1.5 text-xs">
+                <Radio className="w-4 h-4 text-indigo-400" />
+                <span>外部音楽（Spotify / Apple Music等）との同時再生</span>
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                音楽アプリやロック画面（スリープ）に切り替えてもタイマーと音声を維持
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.musicDuckingEnabled !== false}
+              onChange={(e) => update({ musicDuckingEnabled: e.target.checked })}
+              className="w-5 h-5 rounded accent-indigo-500 cursor-pointer shrink-0"
+            />
+          </div>
+
+          {/* Built-in Workout BGM Selector */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="font-bold text-white flex items-center gap-1.5 text-xs">
+                  <Music className="w-4 h-4 text-emerald-400" />
+                  <span>内蔵ワークアウトBGM</span>
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  音楽アプリを起動しなくても、アプリ内で一定音量のワークアウトBGMを再生可能
+                </div>
+              </div>
+              <span className="font-mono text-xs font-bold text-emerald-400">
+                {settings.bgmMode === 'lofi'
+                  ? 'Lo-Fi'
+                  : settings.bgmMode === 'rhythmic'
+                  ? 'リズミカル'
+                  : settings.bgmMode === 'electronic'
+                  ? 'エレクトロ'
+                  : settings.bgmMode === 'ambient'
+                  ? 'アンビエント'
+                  : 'オフ'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              {[
+                { id: 'off', label: 'オフ (Spotify等)' },
+                { id: 'lofi', label: '☕ Lo-Fi' },
+                { id: 'rhythmic', label: '⚡ リズム' },
+                { id: 'electronic', label: '🚀 電子' },
+                { id: 'ambient', label: '🌿 環境音' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => update({ bgmMode: m.id as BgmMode })}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold transition-all border ${
+                    (settings.bgmMode || 'off') === m.id
+                      ? 'bg-indigo-500 text-slate-950 border-indigo-400 shadow-sm'
+                      : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {/* BGM Volume Slider (if not off) */}
+            {settings.bgmMode && settings.bgmMode !== 'off' && (
+              <div className="space-y-1 pt-1.5">
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>内蔵BGM音量（一定維持）</span>
+                  <span className="font-mono font-bold text-indigo-300">
+                    {Math.round((settings.bgmVolume ?? 0.25) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0.05"
+                  max="0.5"
+                  step="0.05"
+                  value={settings.bgmVolume ?? 0.25}
+                  onChange={(e) => update({ bgmVolume: parseFloat(e.target.value) })}
+                  className="w-full accent-indigo-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Live Music Playback Preview Button */}
+        <button
+          type="button"
+          onClick={handleTestDucking}
+          disabled={isPlayingDuckingTest}
+          className="w-full h-11 rounded-xl bg-indigo-950/60 hover:bg-indigo-900/60 text-indigo-300 font-bold text-xs flex items-center justify-center border border-indigo-500/30 active:scale-98 transition-transform disabled:opacity-50"
+        >
+          <Headphones className="w-4 h-4 mr-1.5 text-indigo-400" />
+          <span>
+            {isPlayingDuckingTest
+              ? '一定音量での音楽再生テスト実行中...'
+              : '🎧 バックグラウンド音楽再生の試聴テスト'}
+          </span>
+        </button>
       </div>
 
       {/* Phonetic Pronunciation & Custom Reading Dictionary Card */}

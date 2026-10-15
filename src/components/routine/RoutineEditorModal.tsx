@@ -1290,7 +1290,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
               ? 'キープ秒数'
               : timePickerTarget.field === 'rest'
               ? 'セット間・休憩時間'
-              : '次の種目への移行秒数'
+              : '次の種目までの間隔'
           }
           minSeconds={timePickerTarget.field === 'duration' ? 5 : 0}
           onClose={() => setTimePickerOpen(false)}

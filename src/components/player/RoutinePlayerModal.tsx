@@ -17,9 +17,10 @@ import {
   Gauge,
   Clock,
   Smartphone,
+  Music,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { CustomRoutine, RoutineExerciseItem, VoiceSettings, SideType } from '../../types';
+import { CustomRoutine, RoutineExerciseItem, VoiceSettings, SideType, BgmMode } from '../../types';
 import {
   audioEngine,
   resolveRoutineVoiceSettings,
@@ -63,9 +64,24 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   const [isPaused, setIsPaused] = useState(false);
   const [liveRepPace, setLiveRepPace] = useState(3.0);
 
+  // Background Music (BGM) & Media Session
+  const [liveBgmMode, setLiveBgmMode] = useState<BgmMode>(voiceSettings.bgmMode || 'off');
+  const [showBgmMenu, setShowBgmMenu] = useState(false);
+
   const timerRef = useRef<number | null>(null);
   const announcedRefs = useRef<Set<string>>(new Set());
   const isCompletingRef = useRef<boolean>(false);
+  const skipNextRef = useRef<() => void>(() => {});
+  const skipPrevRef = useRef<() => void>(() => {});
+
+  const handleToggleBgm = (mode: BgmMode) => {
+    setLiveBgmMode(mode);
+    if (mode === 'off') {
+      audioEngine.stopBgm();
+    } else {
+      audioEngine.startBgm(mode, voiceSettings.bgmVolume ?? 0.25);
+    }
+  };
 
   // Reset when routine or modal opens
   useEffect(() => {
@@ -77,6 +93,25 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       audioEngine.enableWakeLock();
     }
 
+    // Set steady constant volume mode (prevents music pumping between exercises or reps)
+    audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
+
+    // Start background audio keep-alive carrier so timer & speech survive backgrounding
+    audioEngine.startBackgroundAudioSession(routine.name, routine.items[0]?.name);
+
+    // Start built-in BGM if configured
+    if (liveBgmMode !== 'off') {
+      audioEngine.startBgm(liveBgmMode, voiceSettings.bgmVolume ?? 0.25);
+    }
+
+    // Register lock-screen and wireless headphone action handlers
+    audioEngine.setMediaSessionActionHandlers({
+      onPlay: () => setIsPaused(false),
+      onPause: () => setIsPaused(true),
+      onNext: () => skipNextRef.current(),
+      onPrev: () => skipPrevRef.current(),
+    });
+
     isCompletingRef.current = false;
     setCurrentIndex(0);
     setCurrentSet(1);
@@ -86,6 +121,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       if (timerRef.current) clearInterval(timerRef.current);
       audioEngine.releaseWakeLock();
       audioEngine.stopSpeaking();
+      audioEngine.stopBgm();
+      audioEngine.stopBackgroundAudioSession();
     };
   }, [isOpen, routine]);
 
@@ -489,84 +526,154 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     }
   };
 
-  const addTime = (delta: number) => {
-    setRemainingSeconds((prev) => Math.max(1, prev + delta));
-    audioEngine.vibrate(30);
-  };
+    skipNextRef.current = skipNext;
+    skipPrevRef.current = skipPrev;
 
-  // Progress metrics
-  const totalItems = routine.items.length;
-  const totalSets = currentItem.sets || 1;
-  const progressRatio = totalItems > 0 ? ((currentIndex + (phase === 'finished' ? 1 : 0)) / totalItems) * 100 : 0;
+    const addTime = (delta: number) => {
+      setRemainingSeconds((prev) => Math.max(1, prev + delta));
+      audioEngine.vibrate(30);
+    };
 
-  // Label for direction
-  const getSideBadgeLabel = () => {
-    if (currentItem.sideType === 'front_back') {
-      return currentSide === 'first' ? '【 前側 】' : '【 後側 】';
-    }
-    if (currentItem.sideType === 'left_right') {
-      return currentSide === 'first' ? '【 右側 】' : '【 左側 】';
-    }
-    return null;
-  };
+    // Progress metrics
+    const totalItems = routine.items.length;
+    const totalSets = currentItem.sets || 1;
+    const progressRatio = totalItems > 0 ? ((currentIndex + (phase === 'finished' ? 1 : 0)) / totalItems) * 100 : 0;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-950 flex flex-col justify-between px-4 sm:px-5 select-none"
-      style={{
-        paddingTop: 'max(env(safe-area-inset-top, 0px), 16px)',
-        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 16px)',
-      }}
-    >
-      {/* Top Header Bar */}
-      <div className="w-full max-w-md mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
-            {currentIndex + 1}/{totalItems}
-          </div>
-          <div>
-            <div className="text-xs font-bold text-white truncate max-w-[180px]">
-              {routine.name}
+    // Label for direction
+    const getSideBadgeLabel = () => {
+      if (currentItem.sideType === 'front_back') {
+        return currentSide === 'first' ? '【 前側 】' : '【 後側 】';
+      }
+      if (currentItem.sideType === 'left_right') {
+        return currentSide === 'first' ? '【 右側 】' : '【 左側 】';
+      }
+      return null;
+    };
+
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-slate-950 flex flex-col justify-between px-4 sm:px-5 select-none"
+        style={{
+          paddingTop: 'max(env(safe-area-inset-top, 0px), 16px)',
+          paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 16px)',
+        }}
+      >
+        {/* Top Header Bar */}
+        <div className="w-full max-w-md mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
+              {currentIndex + 1}/{totalItems}
             </div>
-            <div className="text-[10px] text-emerald-400 font-mono flex items-center gap-1.5 flex-wrap">
-              <span>{currentIndex + 1}種目目</span>
-              {totalSets > 1 && <span>· セット {currentSet}/{totalSets}</span>}
-              <span className="text-slate-500">·</span>
-              <span className="text-slate-300 font-sans flex items-center gap-1">
-                <Volume2 className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span className="truncate max-w-[110px]">{voiceInfo.name}</span>
-                <span className={`text-[9px] px-1 py-0.2 rounded font-bold ${
-                  voiceInfo.isCustom ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-400'
-                }`}>
-                  {voiceInfo.badge}
+            <div>
+              <div className="text-xs font-bold text-white truncate max-w-[180px]">
+                {routine.name}
+              </div>
+              <div className="text-[10px] text-emerald-400 font-mono flex items-center gap-1.5 flex-wrap">
+                <span>{currentIndex + 1}種目目</span>
+                {totalSets > 1 && <span>· セット {currentSet}/{totalSets}</span>}
+                <span className="text-slate-500">·</span>
+                <span className="text-slate-300 font-sans flex items-center gap-1">
+                  <Volume2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <span className="truncate max-w-[110px]">{voiceInfo.name}</span>
+                  <span className={`text-[9px] px-1 py-0.2 rounded font-bold ${
+                    voiceInfo.isCustom ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    {voiceInfo.badge}
+                  </span>
                 </span>
-              </span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-1.5">
-          {onOpenSmartphoneVoiceGuide && (
+          <div className="flex items-center gap-1.5">
+            {/* Live BGM Mode Toggle & Popover */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowBgmMenu(!showBgmMenu)}
+                className={`p-2 rounded-xl border transition-colors flex items-center gap-1 text-xs ${
+                  liveBgmMode !== 'off'
+                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+                title="ワークアウトBGM / バックグラウンド音楽"
+              >
+                <Music className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline text-[10px] font-bold">
+                  {liveBgmMode === 'off'
+                    ? 'BGM'
+                    : liveBgmMode === 'lofi'
+                    ? 'Lo-Fi'
+                    : liveBgmMode === 'rhythmic'
+                    ? 'リズム'
+                    : liveBgmMode === 'electronic'
+                    ? '電子'
+                    : '環境'}
+                </span>
+              </button>
+
+              {showBgmMenu && (
+                <div className="absolute right-0 top-full mt-2 w-56 p-2.5 rounded-2xl bg-slate-900 border border-slate-750 shadow-2xl z-50 text-xs space-y-2">
+                  <div className="flex items-center justify-between text-slate-300 font-bold text-[11px] pb-1 border-b border-slate-800">
+                    <span className="flex items-center gap-1.5">
+                      <Music className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>ワークアウトBGM</span>
+                    </span>
+                    <span className="text-[10px] text-emerald-400 font-mono">一定音量維持</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 text-[10px] font-semibold">
+                    {[
+                      { id: 'off', label: 'オフ(Spotify等)' },
+                      { id: 'lofi', label: '☕ Lo-Fi' },
+                      { id: 'rhythmic', label: '⚡ リズム' },
+                      { id: 'electronic', label: '🚀 エレクトロ' },
+                      { id: 'ambient', label: '🌿 アンビエント' },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          handleToggleBgm(m.id as BgmMode);
+                          setShowBgmMenu(false);
+                        }}
+                        className={`p-1.5 rounded-lg text-left transition-colors truncate ${
+                          liveBgmMode === m.id
+                            ? 'bg-emerald-500 text-slate-950 font-bold'
+                            : 'bg-slate-950/70 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[9px] text-slate-400 leading-tight pt-1 border-t border-slate-800">
+                    ※ 種目間や読み上げ間隔でも音量は一定のまま、大きくなったり小さくなったりせずスムーズに流れます
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {onOpenSmartphoneVoiceGuide && (
+              <button
+                type="button"
+                onClick={onOpenSmartphoneVoiceGuide}
+                className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-emerald-400 hover:text-emerald-300 transition-colors flex items-center gap-1 text-xs"
+                title="スマホ音声ガイダンス・テスト"
+              >
+                <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="hidden sm:inline text-[10px] font-bold">音声ガイド</span>
+              </button>
+            )}
+
             <button
-              type="button"
-              onClick={onOpenSmartphoneVoiceGuide}
-              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-emerald-400 hover:text-emerald-300 transition-colors flex items-center gap-1 text-xs"
-              title="スマホ音声ガイダンス・テスト"
+              onClick={onClose}
+              className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-900"
+              aria-label="終了"
             >
-              <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden sm:inline text-[10px] font-bold">音声ガイド</span>
+              <X className="w-5 h-5" />
             </button>
-          )}
-
-          <button
-            onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-900"
-            aria-label="終了"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          </div>
         </div>
-      </div>
 
       {/* Progress Bar */}
       <div className="w-full max-w-md mx-auto h-1.5 bg-slate-900 rounded-full overflow-hidden my-2">
@@ -637,8 +744,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
                 </span>
               )}
               {phase === 'rest' && (
-                <span className="text-xs font-bold uppercase tracking-wider text-blue-400 bg-blue-500/10 px-3 py-1 rounded-full">
-                  {currentSet < totalSets ? `第${currentSet}セット完了 休憩` : '次の種目への移行インターバル'}
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full">
+                  {currentSet < totalSets ? `第${currentSet}セット完了 休憩` : '次の種目までの間隔'}
                 </span>
               )}
 
@@ -650,51 +757,32 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
               )}
             </div>
 
-            {/* Exercise Name */}
+            {/* Exercise Name / Interval Display */}
             <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight px-4">
               {phase === 'rest'
-                ? nextExercise
-                  ? currentSet < totalSets
-                    ? `${currentItem.name} (第${currentSet + 1}セットへ)`
-                    : `次は「${nextExercise.name}」`
-                  : '全メニュー完了'
+                ? currentSet < totalSets
+                  ? `${currentItem.name} (第${currentSet + 1}セットへ)`
+                  : '次の種目までの間隔'
                 : currentItem.name}
             </h2>
 
-            {/* Next exercise preview card during rest */}
-            {phase === 'rest' && nextExercise && (
+            {/* Next set preview card during set-to-set rest */}
+            {phase === 'rest' && currentSet < totalSets && (
               <div className="mt-2.5 px-3.5 py-2 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2 max-w-sm mx-auto shadow-sm">
                 <div className="flex items-center gap-2 min-w-0 text-left">
                   <Volume2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-[10px] text-emerald-400 font-semibold truncate">
-                      {currentSet < totalSets ? '次のセット:' : '次の種目:'}
+                      次のセット:
                     </div>
                     <div className="text-xs font-bold text-white flex items-center gap-1.5 truncate">
-                      <span className="truncate">{nextExercise.name}</span>
+                      <span className="truncate">{currentItem.name}</span>
                       <span className="font-mono text-emerald-300 text-[11px] shrink-0">
-                        ({nextExercise.type === 'time' ? `${nextExercise.durationSeconds}秒` : `${nextExercise.targetReps}回`}
-                        {nextExercise.sideType === 'left_right' ? '・左右' : nextExercise.sideType === 'front_back' ? '・前後' : ''})
+                        (第{currentSet + 1}セット / 全{totalSets}セット)
                       </span>
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const sideNotice = getSideNotice(nextExercise.sideType);
-                    const detail =
-                      nextExercise.type === 'time'
-                        ? `${nextExercise.durationSeconds}秒キープ`
-                        : `${nextExercise.targetReps}回`;
-                    audioEngine.speak(`次は「${nextExercise.name}」${sideNotice}、${detail}です`, effectiveVoiceSettings);
-                  }}
-                  className="p-1.5 rounded-lg hover:bg-emerald-500/20 text-emerald-300 active:scale-95 shrink-0 flex items-center gap-1 text-[10px] border border-emerald-500/20"
-                  title="もう一度音声で読み上げる"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>再読上</span>
-                </button>
               </div>
             )}
 
@@ -732,7 +820,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
                       : phase === 'side_switch'
                       ? currentItem.sideType === 'front_back' ? '前後の交代時間' : '左右の交代時間'
                       : phase === 'rest'
-                      ? nextExercise ? `休憩残り（次は「${nextExercise.name}」）` : '休憩残り'
+                      ? currentSet < totalSets ? 'セット間休憩 残り' : '次の種目までの間隔'
                       : 'キープ残り時間'}
                   </div>
                 </>
