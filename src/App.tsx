@@ -11,7 +11,7 @@ import { SmartphoneVoiceGuideModal } from './components/common/SmartphoneVoiceGu
 import { CustomRoutine, VoiceSettings, RoutineVoiceOverride } from './types';
 import { StorageService, DEFAULT_ROUTINES } from './utils/storage';
 import { CloudSyncService, getOrCreateSyncKey, setCustomSyncKey } from './utils/firebaseSync';
-import { getVoicePreset } from './utils/audioEngine';
+import { audioEngine, getVoicePreset } from './utils/audioEngine';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('routines');
@@ -77,6 +77,53 @@ export default function App() {
       unsubscribe();
     };
   }, [syncKey]);
+
+  // Start background music at constant steady volume on FITVOICE launch
+  useEffect(() => {
+    const settings = StorageService.getVoiceSettings();
+    const mode = settings.bgmMode && settings.bgmMode !== 'off' ? settings.bgmMode : 'rhythmic';
+    const volume = settings.bgmVolume ?? 0.25;
+    audioEngine.setConstantVolumeMode(settings.bgmConstantVolume !== false);
+
+    const tryStart = () => {
+      audioEngine.unlockAudio();
+      if (!audioEngine.isBgmPlaying()) {
+        audioEngine.startBgm(mode, volume);
+      }
+    };
+
+    // Attempt immediately if browser already allows audio
+    tryStart();
+
+    // Attach user gesture listeners for browsers requiring first interaction to play audio
+    const handleGesture = () => {
+      tryStart();
+      window.removeEventListener('pointerdown', handleGesture);
+      window.removeEventListener('touchstart', handleGesture);
+      window.removeEventListener('keydown', handleGesture);
+    };
+
+    window.addEventListener('pointerdown', handleGesture, { once: true });
+    window.addEventListener('touchstart', handleGesture, { once: true });
+    window.addEventListener('keydown', handleGesture, { once: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', handleGesture);
+      window.removeEventListener('touchstart', handleGesture);
+      window.removeEventListener('keydown', handleGesture);
+    };
+  }, []);
+
+  const handleUpdateVoiceSettings = (newSettings: VoiceSettings) => {
+    setVoiceSettings(newSettings);
+    StorageService.saveVoiceSettings(newSettings);
+    audioEngine.setConstantVolumeMode(newSettings.bgmConstantVolume !== false);
+    if (newSettings.bgmMode === 'off') {
+      audioEngine.stopBgm();
+    } else if (newSettings.bgmMode) {
+      audioEngine.startBgm(newSettings.bgmMode, newSettings.bgmVolume ?? 0.25);
+    }
+  };
 
   const handleUpdateSyncKey = (newKey: string) => {
     if (setCustomSyncKey(newKey)) {
@@ -175,7 +222,7 @@ export default function App() {
       {/* Top Header */}
       <Header
         voiceSettings={voiceSettings}
-        onUpdateVoiceSettings={setVoiceSettings}
+        onUpdateVoiceSettings={handleUpdateVoiceSettings}
         onOpenQuickTimer={() => setActiveTab('quick')}
         onOpenSharePhone={() => setIsSharePhoneOpen(true)}
         onOpenSmartphoneVoiceGuide={() => setIsSmartphoneVoiceModalOpen(true)}
@@ -215,7 +262,7 @@ export default function App() {
         {activeTab === 'settings' && (
           <SettingsTab
             settings={voiceSettings}
-            onUpdateSettings={setVoiceSettings}
+            onUpdateSettings={handleUpdateVoiceSettings}
             onResetData={handleResetData}
             onOpenSharePhone={() => setIsSharePhoneOpen(true)}
             onOpenSmartphoneVoiceGuide={() => setIsSmartphoneVoiceModalOpen(true)}
@@ -255,7 +302,7 @@ export default function App() {
         isOpen={isSmartphoneVoiceModalOpen}
         onClose={() => setIsSmartphoneVoiceModalOpen(false)}
         voiceSettings={voiceSettings}
-        onUpdateVoiceSettings={setVoiceSettings}
+        onUpdateVoiceSettings={handleUpdateVoiceSettings}
       />
 
       {/* Routine Voice Player Modal */}

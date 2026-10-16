@@ -84,8 +84,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleSetMaleTone = () => {
     const maleVoice = audioEngine.findMaleJapaneseVoice();
     const patch: Partial<VoiceSettings> = {
-      speechPitch: 0.72,
-      speechRate: 0.98,
+      speechPitch: 0.62,
+      speechRate: 0.80,
       voiceCharacter: 'strict',
       voiceURI: maleVoice ? maleVoice.voiceURI : '',
     };
@@ -101,8 +101,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleSetFemaleTone = () => {
     const femaleVoice = audioEngine.findFemaleJapaneseVoice();
     const patch: Partial<VoiceSettings> = {
-      speechPitch: 1.15,
-      speechRate: 0.98,
+      speechPitch: 1.05,
+      speechRate: 0.85,
       voiceCharacter: 'natural',
       voiceURI: femaleVoice ? femaleVoice.voiceURI : '',
     };
@@ -193,14 +193,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const handleApplyPreset = (preset: VoiceCharacterPreset) => {
     setActivePresetId(preset.id);
+    const bestVoice = audioEngine.findBestVoiceForCharacter(preset.id);
     const nextSettings: VoiceSettings = {
       ...settings,
       voiceCharacter: preset.id,
+      voiceURI: bestVoice ? bestVoice.voiceURI : '',
       speechRate: preset.speechRate,
       speechPitch: preset.speechPitch,
     };
     update({
       voiceCharacter: preset.id,
+      voiceURI: bestVoice ? bestVoice.voiceURI : '',
       speechRate: preset.speechRate,
       speechPitch: preset.speechPitch,
     });
@@ -574,13 +577,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
             <input
               type="range"
-              min="0.8"
-              max="1.4"
+              min="0.65"
+              max="1.20"
               step="0.05"
               value={settings.speechRate}
               onChange={(e) => update({ speechRate: parseFloat(e.target.value) })}
               className="w-full accent-emerald-500"
             />
+            <div className="flex justify-between text-[9px] text-slate-500 font-mono">
+              <span>0.65x 落ち着いた</span>
+              <span>0.85x 標準</span>
+              <span>1.20x 速い</span>
+            </div>
           </div>
 
           <div className="space-y-1">
@@ -592,13 +600,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
             <input
               type="range"
-              min="0.8"
-              max="1.3"
+              min="0.55"
+              max="1.45"
               step="0.05"
               value={settings.speechPitch}
               onChange={(e) => update({ speechPitch: parseFloat(e.target.value) })}
               className="w-full accent-emerald-500"
             />
+            <div className="flex justify-between text-[9px] text-slate-500 font-mono">
+              <span>0.55x 低音ダンディ</span>
+              <span>1.05x 標準</span>
+              <span>1.45x 高音チア</span>
+            </div>
           </div>
         </div>
 

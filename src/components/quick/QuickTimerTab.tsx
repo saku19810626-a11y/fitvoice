@@ -15,7 +15,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { VoiceSettings, SideType } from '../../types';
-import { audioEngine } from '../../utils/audioEngine';
+import { audioEngine, getCharacterPhrase, getCountdownPhrase } from '../../utils/audioEngine';
 import { TimePickerModal } from '../common/TimePickerModal';
 import { RepsPickerModal } from '../common/RepsPickerModal';
 
@@ -68,12 +68,11 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
       }
     } else {
       audioEngine.releaseWakeLock();
-      audioEngine.stopBgm();
       audioEngine.stopBackgroundAudioSession();
     }
 
     return () => {
-      audioEngine.stopBgm();
+      audioEngine.releaseWakeLock();
       audioEngine.stopBackgroundAudioSession();
     };
   }, [isTimerRunning, isAutoPacing, voiceSettings.keepScreenAwake, voiceSettings.bgmMode, voiceSettings.bgmVolume]);
@@ -86,10 +85,13 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
       setRemainingSeconds(targetSeconds);
     }
     setIsTimerRunning(true);
-    setIsResting(false);
-    announcedRefs.current.clear();
-    const setNotice = setsCount > 1 ? `第 ${currentSet} セット、` : '';
-    audioEngine.speak(`${setNotice}${targetSeconds}秒キープ、スタート！`, voiceSettings);
+    const setNotice = setsCount > 1 ? `第${currentSet}セット` : '';
+    const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'prep', {
+      itemName: 'キープタイマー',
+      setNotice,
+      detail: `${targetSeconds}秒`,
+    });
+    audioEngine.speak(startCall, voiceSettings);
   };
 
   const pauseTimer = () => {
@@ -139,7 +141,8 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         if (next === Math.floor(targetSeconds / 2) && !announcedRefs.current.has('half')) {
           announcedRefs.current.add('half');
           if (voiceSettings.announceMilestones) {
-            audioEngine.speak('半分経過', voiceSettings, false);
+            const halfCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'half');
+            audioEngine.speak(halfCall, voiceSettings, false);
           }
         }
 
@@ -147,7 +150,8 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         if (next === 10 && !announcedRefs.current.has('10s') && targetSeconds > 18) {
           announcedRefs.current.add('10s');
           if (voiceSettings.announceMilestones) {
-            audioEngine.speak('残り10秒', voiceSettings, false);
+            const tenCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'tenSec');
+            audioEngine.speak(tenCall, voiceSettings, false);
           }
         }
 
@@ -155,7 +159,8 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         if (next <= 3 && next >= 1) {
           audioEngine.playCountdownTone(false, voiceSettings.soundVolume);
           if (voiceSettings.announceMilestones) {
-            audioEngine.speak(String(next), voiceSettings, false);
+            const countCall = getCountdownPhrase(voiceSettings.voiceCharacter, next);
+            audioEngine.speak(countCall, voiceSettings, false);
           }
         }
 
@@ -165,13 +170,14 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
           // Handle 2nd side if sideType is active
           if (sideType !== 'none' && currentSide === 'first') {
-            const switchCall = sideType === 'front_back' ? '前後に交代してください！ 構えて' : '反対側に交代してください！ 構えて';
+            const sideWord = sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
+            const switchCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
             audioEngine.speak(switchCall, voiceSettings);
             setCurrentSide('second');
             announcedRefs.current.clear();
 
             setTimeout(() => {
-              const startCall = sideType === 'front_back' ? '後側スタート！' : '反対側スタート！';
+              const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'start');
               audioEngine.speak(startCall, voiceSettings);
             }, sideSwitchSeconds * 1000);
 
@@ -183,12 +189,18 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             // Rest before next set
             setIsResting(true);
             announcedRefs.current.clear();
-            audioEngine.speak(`次は第 ${currentSet + 1} セットです。${restSeconds}秒休憩`, voiceSettings);
+            const targetNotice = `次は第 ${currentSet + 1} セット`;
+            const restCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'rest', {
+              targetNotice,
+              intervalSec: restSeconds,
+            });
+            audioEngine.speak(restCall, voiceSettings);
             return restSeconds;
           } else {
             // All sets done
             setIsTimerRunning(false);
-            audioEngine.speak('すべてのセットが完了しました！お疲れ様でした！', voiceSettings);
+            const completeCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'completed', { routineName: 'クイックタイマー' });
+            audioEngine.speak(completeCall, voiceSettings);
             return 0;
           }
         }

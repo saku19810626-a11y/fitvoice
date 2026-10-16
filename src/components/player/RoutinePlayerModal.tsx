@@ -25,6 +25,8 @@ import {
   audioEngine,
   resolveRoutineVoiceSettings,
   getRoutineVoiceInfo,
+  getCharacterPhrase,
+  getCountdownPhrase,
 } from '../../utils/audioEngine';
 
 interface RoutinePlayerModalProps {
@@ -122,7 +124,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       if (timerRef.current) clearInterval(timerRef.current);
       audioEngine.releaseWakeLock();
       audioEngine.stopSpeaking();
-      audioEngine.stopBgm();
+      // Keep background music running continuously at constant volume across FITVOICE
       audioEngine.stopBackgroundAudioSession();
     };
   }, [isOpen, routine]);
@@ -161,18 +163,18 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
 
     const totalSets = item.sets || 1;
-    const setNotice = totalSets > 1 ? `第${setNum}セット、` : '';
+    const setNotice = totalSets > 1 ? `第${setNum}セット` : '';
     const detail =
       item.type === 'time'
         ? `${item.durationSeconds}秒`
         : `${item.targetReps}回`;
 
-    // Crisp, fast-paced prompt that finishes in under 2 seconds:
-    audioEngine.speak(
-      `「${item.name}」${setNotice}${detail}。構えて`,
-      effectiveVoiceSettings,
-      true
-    );
+    const prepPhrase = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'prep', {
+      itemName: item.name,
+      setNotice,
+      detail,
+    });
+    audioEngine.speak(prepPhrase, effectiveVoiceSettings, true);
   };
 
   // Main Timer / Pacer Loop
@@ -187,9 +189,9 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       if (phase === 'prep') {
         setRemainingSeconds((prev) => {
           if (prev <= 1) {
-            audioEngine.stopSpeaking();
             audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume);
-            audioEngine.speak('スタート！', effectiveVoiceSettings, true);
+            const startCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'start');
+            audioEngine.speak(startCall, effectiveVoiceSettings, true);
 
             // Move to active phase
             setPhase('active');
@@ -215,7 +217,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           if (next === half && !announcedRefs.current.has('half')) {
             announcedRefs.current.add('half');
             if (effectiveVoiceSettings.announceMilestones) {
-              audioEngine.speak('半分経過', effectiveVoiceSettings, false);
+              const halfCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'half');
+              audioEngine.speak(halfCall, effectiveVoiceSettings, false);
             }
           }
 
@@ -223,7 +226,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           if (next === 10 && !announcedRefs.current.has('10sec') && currentItem.durationSeconds > 18) {
             announcedRefs.current.add('10sec');
             if (effectiveVoiceSettings.announceMilestones) {
-              audioEngine.speak('残り10秒', effectiveVoiceSettings, false);
+              const tenCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'tenSec');
+              audioEngine.speak(tenCall, effectiveVoiceSettings, false);
             }
           }
 
@@ -231,7 +235,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           if (next <= 3 && next >= 1) {
             audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
             if (effectiveVoiceSettings.announceMilestones) {
-              audioEngine.speak(String(next), effectiveVoiceSettings, false);
+              const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, next);
+              audioEngine.speak(countCall, effectiveVoiceSettings, false);
             }
           }
 
@@ -245,7 +250,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
               announcedRefs.current.clear();
 
               const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
-              audioEngine.speak(`${sideWord}。構えて`, effectiveVoiceSettings, true);
+              const sideCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
+              audioEngine.speak(sideCall, effectiveVoiceSettings, true);
 
               const switchSec =
                 currentItem.sideSwitchSeconds ??
@@ -267,9 +273,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       else if (phase === 'side_switch') {
         setRemainingSeconds((prev) => {
           if (prev <= 1) {
-            audioEngine.stopSpeaking();
             audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume);
-            const call = currentItem.sideType === 'front_back' ? 'スタート！' : 'スタート！';
+            const call = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'start');
             audioEngine.speak(call, effectiveVoiceSettings, true);
             setPhase('active');
             if (currentItem.type === 'time') {
@@ -321,7 +326,6 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           }
 
           if (next <= 0) {
-            audioEngine.stopSpeaking();
             // Check if there are more sets for this item
             if (currentSet < totalSets) {
               startItem(currentIndex, currentSet + 1, currentItem);
@@ -357,7 +361,14 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     const repTimer = window.setInterval(() => {
       setCurrentReps((prev) => {
         const next = prev + 1;
-        audioEngine.speakRepCount(next, currentItem.targetReps, effectiveVoiceSettings);
+        const isFinalRep = next >= currentItem.targetReps;
+
+        if (!isFinalRep) {
+          audioEngine.speakRepCount(next, currentItem.targetReps, effectiveVoiceSettings);
+        } else {
+          const finalCount = audioEngine.getRepPhonetic(next, effectiveVoiceSettings.phraseStyle);
+          audioEngine.speak(finalCount, effectiveVoiceSettings, true);
+        }
 
         if (next >= currentItem.targetReps) {
           clearInterval(repTimer);
@@ -369,14 +380,21 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             setPhase('side_switch');
             announcedRefs.current.clear();
             const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
-            audioEngine.speak(`${sideWord}。構えて`, effectiveVoiceSettings, true);
+            const sideCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
+            // Brief 350ms delay after final count and chime so words don't step on each other
+            window.setTimeout(() => {
+              audioEngine.speak(sideCall, effectiveVoiceSettings, true);
+            }, 350);
             const switchSec =
               currentItem.sideSwitchSeconds ??
               effectiveVoiceSettings.defaultSideSwitchSeconds ??
               5;
             setRemainingSeconds(switchSec);
           } else {
-            handleSetComplete(currentItem);
+            // Brief 350ms delay after final count and chime so transition announcement is distinct and clear
+            window.setTimeout(() => {
+              handleSetComplete(currentItem);
+            }, 350);
           }
         }
         return next;
@@ -416,18 +434,23 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
 
       if (hasMoreSets) {
-        audioEngine.speak(
-          `第${currentSet + 1}セット準備。${intervalSec}秒休憩`,
-          effectiveVoiceSettings,
-          true
-        );
+        const targetNotice = `第${currentSet + 1}セット準備`;
+        const restCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'rest', {
+          targetNotice,
+          intervalSec,
+        });
+        audioEngine.speak(restCall, effectiveVoiceSettings, true);
       } else if (hasMoreItems && routine) {
         const nextItem = routine.items[nextIdx];
-        audioEngine.speak(
-          `次は「${nextItem.name}」。${intervalSec}秒インターバル`,
-          effectiveVoiceSettings,
-          true
-        );
+        const nextSets = nextItem.sets || 1;
+        const nextSetNotice = nextSets > 1 ? '第1セット' : '';
+        const nextDetail = nextItem.type === 'time' ? `${nextItem.durationSeconds}秒` : `${nextItem.targetReps}回`;
+        const targetNotice = `次は「${nextItem.name}」${nextSetNotice ? `、${nextSetNotice}` : ''}、${nextDetail}`;
+        const restCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'rest', {
+          targetNotice,
+          intervalSec,
+        });
+        audioEngine.speak(restCall, effectiveVoiceSettings, true);
       }
     } else {
       if (hasMoreSets) {
@@ -463,7 +486,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     // 3. Voice announcement after fanfare chord rings out cleanly
     const routineName = routine?.name || 'メニュー';
     window.setTimeout(() => {
-      audioEngine.speak(`「${routineName}」完了！素晴らしい達成です、お疲れ様でした！`, effectiveVoiceSettings, true);
+      const completeCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'completed', { routineName });
+      audioEngine.speak(completeCall, effectiveVoiceSettings, true);
     }, 750);
   };
 

@@ -447,6 +447,8 @@ class AudioEngine {
   private isUnlocked = false;
 
   // Background Audio & Workout BGM Ducking Engine
+  private masterCompressor: DynamicsCompressorNode | null = null;
+  private sfxGainNode: GainNode | null = null;
   private bgmGainNode: GainNode | null = null;
   private duckGainNode: GainNode | null = null;
   private currentBgmMode: BgmMode = 'off';
@@ -635,9 +637,25 @@ class AudioEngine {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.audioCtx = new AudioCtxClass();
+
+      // Master dynamics limiter/compressor preventing OS-level hardware AGC gain dips
+      const comp = this.audioCtx.createDynamicsCompressor();
+      comp.threshold.setValueAtTime(-2, this.audioCtx.currentTime);
+      comp.knee.setValueAtTime(10, this.audioCtx.currentTime);
+      comp.ratio.setValueAtTime(4, this.audioCtx.currentTime);
+      comp.attack.setValueAtTime(0.003, this.audioCtx.currentTime);
+      comp.release.setValueAtTime(0.25, this.audioCtx.currentTime);
+      comp.connect(this.audioCtx.destination);
+      this.masterCompressor = comp;
+
+      // Master sound effects bus with clean musical headroom
+      const sfx = this.audioCtx.createGain();
+      sfx.gain.setValueAtTime(0.75, this.audioCtx.currentTime);
+      sfx.connect(comp);
+      this.sfxGainNode = sfx;
     }
     if (this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume();
+      this.audioCtx.resume().catch(() => {});
     }
     return this.audioCtx;
   }
@@ -667,7 +685,12 @@ class AudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durationMs / 1000);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      // Route through dedicated sfx bus so sound effects never cause BGM volume dipping
+      if (this.sfxGainNode) {
+        gain.connect(this.sfxGainNode);
+      } else {
+        gain.connect(ctx.destination);
+      }
 
       osc.start();
       osc.stop(ctx.currentTime + durationMs / 1000);
@@ -742,7 +765,11 @@ class AudioEngine {
         gain.gain.exponentialRampToValueAtTime(0.0001, now + time + dur);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        if (this.sfxGainNode) {
+          gain.connect(this.sfxGainNode);
+        } else {
+          gain.connect(ctx.destination);
+        }
         osc.start(now + time);
         osc.stop(now + time + dur + 0.05);
       });
@@ -768,7 +795,11 @@ class AudioEngine {
         gain.gain.exponentialRampToValueAtTime(0.0001, chordStart + dur);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        if (this.sfxGainNode) {
+          gain.connect(this.sfxGainNode);
+        } else {
+          gain.connect(ctx.destination);
+        }
         osc.start(chordStart);
         osc.stop(chordStart + dur + 0.05);
       });
@@ -1128,13 +1159,18 @@ class AudioEngine {
     return this.constantVolumeMode;
   }
 
+  public isBgmPlaying(): boolean {
+    return this.currentBgmMode !== 'off' && this.bgmGainNode !== null;
+  }
+
   /**
    * Duck internal BGM gain smoothly down to 18% during voice guidance
    * and restore back to 100% when voice guidance ends.
-   * When constantVolumeMode is active, volume is kept strictly steady at 1.0 without any fluctuations.
+   * When constantVolumeMode is active (FITVOICE default), volume is kept strictly steady at 1.0 without any fluctuations.
    */
   public duckBgm(duck: boolean) {
-    // In constant volume mode, strictly enforce 1.0 gain and refuse any ducking
+    // FITVOICE requirement: In constant volume mode, strictly enforce 1.0 gain and refuse any ducking
+    // to guarantee 100% steady music without volume fluctuations between exercises or sets.
     if (this.constantVolumeMode) {
       if (this.duckGainNode && this.audioCtx) {
         const now = this.audioCtx.currentTime;
@@ -1150,10 +1186,8 @@ class AudioEngine {
       this.duckGainNode.gain.cancelScheduledValues(now);
       this.duckGainNode.gain.setValueAtTime(this.duckGainNode.gain.value, now);
       if (duck) {
-        // Fast, smooth ducking down to 18% volume within 70ms
         this.duckGainNode.gain.linearRampToValueAtTime(0.18, now + 0.07);
       } else {
-        // Gentle, seamless fade-back to 100% volume over 300ms
         this.duckGainNode.gain.linearRampToValueAtTime(1.0, now + 0.3);
       }
     } catch {}
@@ -1166,6 +1200,12 @@ class AudioEngine {
    * 100% steady, uninterrupted volume regardless of speech or timers.
    */
   public startBgm(mode: BgmMode = 'rhythmic', volume = 0.25) {
+    // If the exact same mode is already running, smoothly adjust volume without restarting nodes!
+    if (this.currentBgmMode === mode && this.bgmGainNode !== null) {
+      this.setBgmVolume(volume);
+      return;
+    }
+
     this.stopBgm();
     this.currentBgmMode = mode;
     this.bgmVolume = Math.max(0.02, Math.min(0.8, volume));
@@ -1187,7 +1227,11 @@ class AudioEngine {
       duckGain.gain.setValueAtTime(1.0, ctx.currentTime);
 
       duckGain.connect(masterGain);
-      masterGain.connect(ctx.destination);
+      if (this.masterCompressor) {
+        masterGain.connect(this.masterCompressor);
+      } else {
+        masterGain.connect(ctx.destination);
+      }
 
       this.bgmGainNode = masterGain;
       this.duckGainNode = duckGain;
@@ -1317,24 +1361,9 @@ class AudioEngine {
     bassGain.gain.setValueAtTime(0.065, now);
     bassOsc.connect(bassGain);
     bassGain.connect(destination);
-    bassOsc.start(now);
-    this.bgmActiveNodes.push(bassOsc, bassGain);
-
-    // 3. Native hardware LFO for gentle rhythmic swing (75 BPM = 1.25 Hz)
-    // Modulates between 0.82 and 1.0 (never drops to silence!)
+    // 3. Steady, 100% constant-volume output (zero volume fluctuation)
     const rhythmGain = ctx.createGain();
-    rhythmGain.gain.setValueAtTime(0.91, now);
-
-    const rhythmOsc = ctx.createOscillator();
-    const rhythmModGain = ctx.createGain();
-    rhythmOsc.type = 'sine';
-    rhythmOsc.frequency.setValueAtTime(1.25, now);
-    rhythmModGain.gain.setValueAtTime(0.09, now); // +/- 0.09 -> 0.82 to 1.0
-    rhythmOsc.connect(rhythmModGain);
-    rhythmModGain.connect(rhythmGain.gain);
-    rhythmOsc.start(now);
-    this.bgmActiveNodes.push(rhythmOsc, rhythmModGain);
-
+    rhythmGain.gain.setValueAtTime(1.0, now);
     filter.connect(rhythmGain);
     rhythmGain.connect(destination);
     this.bgmActiveNodes.push(filter, rhythmGain);
@@ -1367,21 +1396,9 @@ class AudioEngine {
     bassOsc2.start(now);
     this.bgmActiveNodes.push(bassOsc1, bassOsc2, bassFilter, bassGain);
 
-    // 2. Native Web Audio 120 BPM Pulse LFO (2.0 Hz = 120 BPM quarter notes)
-    // Modulates between 0.80 and 1.0 (never cuts out or drops below 0.80!)
+    // 2. Steady, 100% constant-volume pulse stage (zero volume fluctuation)
     const pulseGain = ctx.createGain();
-    pulseGain.gain.setValueAtTime(0.90, now);
-
-    const pulseLfo = ctx.createOscillator();
-    const pulseLfoGain = ctx.createGain();
-    pulseLfo.type = 'sine';
-    pulseLfo.frequency.setValueAtTime(2.0, now); // 120 BPM
-    pulseLfoGain.gain.setValueAtTime(0.10, now); // +/- 0.10 -> 0.80 to 1.0
-    pulseLfo.connect(pulseLfoGain);
-    pulseLfoGain.connect(pulseGain.gain);
-    pulseLfo.start(now);
-    this.bgmActiveNodes.push(pulseLfo, pulseLfoGain);
-
+    pulseGain.gain.setValueAtTime(1.0, now);
     bassGain.connect(pulseGain);
 
     // 3. Melodic workout chord bed (220Hz, 329.6Hz, 440Hz - A minor workout mood)
@@ -1411,26 +1428,15 @@ class AudioEngine {
   private initElectronicBgm(ctx: AudioContext, destination: GainNode) {
     const now = ctx.currentTime;
 
-    // 1. Driving Synth Bass with Filter Mod
+    // 1. Driving Synth Bass (100% constant volume, no resonance sweep)
     const synthFilter = ctx.createBiquadFilter();
     synthFilter.type = 'lowpass';
-    synthFilter.frequency.setValueAtTime(550, now);
-    synthFilter.Q.setValueAtTime(3.0, now);
+    synthFilter.frequency.setValueAtTime(500, now);
+    synthFilter.Q.setValueAtTime(1.0, now);
 
     const bassOsc = ctx.createOscillator();
     bassOsc.type = 'sawtooth';
     bassOsc.frequency.setValueAtTime(65.41, now); // C2
-
-    // 128 BPM Filter pulse LFO (2.133 Hz)
-    const synthLfo = ctx.createOscillator();
-    const synthLfoGain = ctx.createGain();
-    synthLfo.type = 'sine';
-    synthLfo.frequency.setValueAtTime(2.133, now);
-    synthLfoGain.gain.setValueAtTime(220, now);
-    synthLfo.connect(synthLfoGain);
-    synthLfoGain.connect(synthFilter.frequency);
-    synthLfo.start(now);
-    this.bgmActiveNodes.push(synthLfo, synthLfoGain);
 
     const synthGain = ctx.createGain();
     synthGain.gain.setValueAtTime(0.065, now);
@@ -1551,6 +1557,8 @@ class AudioEngine {
    */
   public testMusicDucking(settings: VoiceSettings, bgmMode: BgmMode = 'rhythmic', onComplete?: (result?: { success: boolean; details: string }) => void) {
     this.unlockAudio();
+    const prevMode = this.currentBgmMode;
+    const prevVol = this.bgmVolume;
     this.startBgm(bgmMode, settings.bgmVolume ?? 0.25);
     const isConstant = settings.bgmConstantVolume !== false;
     this.setConstantVolumeMode(isConstant);
@@ -1561,7 +1569,9 @@ class AudioEngine {
         : '音声ガイダンスに合わせて、音楽の音量が自動で一時的に下がります。案内が終わると元に戻ります。';
       this.speak(sample, settings, true, () => {
         setTimeout(() => {
-          this.stopBgm();
+          if (prevMode !== 'off') {
+            this.startBgm(prevMode, prevVol);
+          }
           if (onComplete) {
             onComplete({
               success: true,
