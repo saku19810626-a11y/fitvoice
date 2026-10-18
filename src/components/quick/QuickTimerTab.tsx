@@ -13,6 +13,8 @@ import {
   Layers,
   Gauge,
   Smartphone,
+  Sparkles,
+  ChevronRight,
 } from 'lucide-react';
 import { VoiceSettings, SideType } from '../../types';
 import { audioEngine, getCharacterPhrase, getCountdownPhrase } from '../../utils/audioEngine';
@@ -34,6 +36,8 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   const [targetSeconds, setTargetSeconds] = useState(30);
   const [remainingSeconds, setRemainingSeconds] = useState(30);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
+  const [timerPhase, setTimerPhase] = useState<'idle' | 'prep' | 'active'>('idle');
+  const [prepSeconds, setPrepSeconds] = useState(voiceSettings.prepCountdownSeconds ?? 5);
   const [setsCount, setSetsCount] = useState(1);
   const [currentSet, setCurrentSet] = useState(1);
   const [sideType, setSideType] = useState<SideType>('none');
@@ -61,19 +65,26 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   useEffect(() => {
     if (isTimerRunning || isAutoPacing) {
       if (voiceSettings.keepScreenAwake) audioEngine.enableWakeLock();
-      audioEngine.setConstantVolumeMode(voiceSettings.bgmConstantVolume !== false);
-      audioEngine.startBackgroundAudioSession('FITVOICE クイックタイマー', 'クイックトレーニング');
+      audioEngine.configureAudioSession();
+      audioEngine.setConstantVolumeMode(true);
       if (voiceSettings.bgmMode && voiceSettings.bgmMode !== 'off') {
+        audioEngine.startBackgroundAudioSession('FITVOICE クイックタイマー', 'クイックトレーニング');
         audioEngine.startBgm(voiceSettings.bgmMode, voiceSettings.bgmVolume ?? 0.25);
+      } else if (audioEngine.isBgmPlaying()) {
+        audioEngine.stopBgm();
       }
     } else {
       audioEngine.releaseWakeLock();
-      audioEngine.stopBackgroundAudioSession();
+      if (voiceSettings.bgmMode && voiceSettings.bgmMode !== 'off') {
+        audioEngine.stopBackgroundAudioSession();
+      }
     }
 
     return () => {
       audioEngine.releaseWakeLock();
-      audioEngine.stopBackgroundAudioSession();
+      if (voiceSettings.bgmMode && voiceSettings.bgmMode !== 'off') {
+        audioEngine.stopBackgroundAudioSession();
+      }
     };
   }, [isTimerRunning, isAutoPacing, voiceSettings.keepScreenAwake, voiceSettings.bgmMode, voiceSettings.bgmVolume]);
 
@@ -81,17 +92,43 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   // Time Mode Logic
   // ==========================================
   const startTimer = () => {
-    if (remainingSeconds <= 0) {
-      setRemainingSeconds(targetSeconds);
+    // If resuming from pause:
+    if (timerPhase !== 'idle' && !isTimerRunning) {
+      setIsTimerRunning(true);
+      audioEngine.speak('再開', voiceSettings);
+      return;
     }
+
+    // Fresh start:
     setIsTimerRunning(true);
-    const setNotice = setsCount > 1 ? `第${currentSet}セット` : '';
-    const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'prep', {
-      itemName: 'キープタイマー',
-      setNotice,
-      detail: `${targetSeconds}秒`,
-    });
-    audioEngine.speak(startCall, voiceSettings);
+    announcedRefs.current.clear();
+
+    if (prepSeconds > 0) {
+      setTimerPhase('prep');
+      setRemainingSeconds(prepSeconds);
+      const setNotice = setsCount > 1 ? `第${currentSet}セット` : '';
+      const prepCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'prep', {
+        itemName: 'キープタイマー',
+        setNotice,
+        detail: `${targetSeconds}秒`,
+      });
+      audioEngine.speak(prepCall, voiceSettings, true);
+    } else {
+      setTimerPhase('active');
+      setRemainingSeconds(targetSeconds);
+      const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'start');
+      audioEngine.speak(startCall, voiceSettings, true);
+    }
+  };
+
+  const skipPrep = () => {
+    if (timerPhase !== 'prep') return;
+    audioEngine.playCountdownTone(true, voiceSettings.soundVolume);
+    const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'start');
+    audioEngine.speak(startCall, voiceSettings, true);
+    setTimerPhase('active');
+    setRemainingSeconds(targetSeconds);
+    announcedRefs.current.clear();
   };
 
   const pauseTimer = () => {
@@ -101,6 +138,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
   const resetTimer = (newSec?: number) => {
     setIsTimerRunning(false);
+    setTimerPhase('idle');
     setIsResting(false);
     const s = newSec !== undefined ? newSec : targetSeconds;
     setTargetSeconds(s);
@@ -117,6 +155,31 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     }
 
     timerRef.current = window.setInterval(() => {
+      // 1. Preparation Phase (開始前の構え・カウントダウン)
+      if (timerPhase === 'prep') {
+        setRemainingSeconds((prev) => {
+          const next = prev - 1;
+          if (next <= 3 && next >= 1) {
+            audioEngine.playCountdownTone(false, voiceSettings.soundVolume);
+            if (voiceSettings.announceMilestones) {
+              const countCall = getCountdownPhrase(voiceSettings.voiceCharacter, next);
+              audioEngine.speak(countCall, voiceSettings, true);
+            }
+          }
+          if (next <= 0) {
+            audioEngine.playCountdownTone(true, voiceSettings.soundVolume);
+            const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'start');
+            audioEngine.speak(startCall, voiceSettings, true);
+            setTimerPhase('active');
+            announcedRefs.current.clear();
+            return targetSeconds;
+          }
+          return next;
+        });
+        return;
+      }
+
+      // 2. Active Keep Phase
       setRemainingSeconds((prev) => {
         const next = prev - 1;
 
@@ -131,8 +194,21 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             setCurrentSet(nextSetNum);
             setCurrentSide('first');
             announcedRefs.current.clear();
-            audioEngine.speak(`第 ${nextSetNum} セット、スタート！`, voiceSettings);
-            return targetSeconds;
+
+            if (prepSeconds > 0) {
+              setTimerPhase('prep');
+              const setNotice = `第${nextSetNum}セット`;
+              const prepCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'prep', {
+                itemName: 'キープタイマー',
+                setNotice,
+                detail: `${targetSeconds}秒`,
+              });
+              audioEngine.speak(prepCall, voiceSettings, true);
+              return prepSeconds;
+            } else {
+              audioEngine.speak(`第 ${nextSetNum} セット、スタート！`, voiceSettings);
+              return targetSeconds;
+            }
           }
           return next;
         }
@@ -160,7 +236,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
           audioEngine.playCountdownTone(false, voiceSettings.soundVolume);
           if (voiceSettings.announceMilestones) {
             const countCall = getCountdownPhrase(voiceSettings.voiceCharacter, next);
-            audioEngine.speak(countCall, voiceSettings, false);
+            audioEngine.speak(countCall, voiceSettings, true);
           }
         }
 
@@ -199,6 +275,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
           } else {
             // All sets done
             setIsTimerRunning(false);
+            setTimerPhase('idle');
             const completeCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'completed', { routineName: 'クイックタイマー' });
             audioEngine.speak(completeCall, voiceSettings);
             return 0;
@@ -212,7 +289,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isTimerRunning, isResting, targetSeconds, sideType, currentSide, currentSet, setsCount, restSeconds, voiceSettings]);
+  }, [isTimerRunning, timerPhase, isResting, targetSeconds, prepSeconds, sideType, currentSide, currentSet, setsCount, restSeconds, voiceSettings, sideSwitchSeconds]);
 
   // ==========================================
   // Reps Mode Logic
@@ -349,18 +426,49 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
           {/* Big Time Display */}
           <div className="py-5 flex flex-col items-center justify-center text-center">
-            <div className="font-mono text-7xl font-extrabold text-white tracking-tight tabular-nums">
+            {timerPhase === 'prep' && isTimerRunning && (
+              <div className="mb-2">
+                <span className="text-xs font-bold text-cyan-300 bg-cyan-500/15 border border-cyan-500/30 px-3 py-1 rounded-xl animate-pulse inline-flex items-center gap-1.5 shadow-sm">
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                  開始準備中（構えてください）
+                </span>
+              </div>
+            )}
+            <div
+              className={`font-mono text-7xl font-extrabold tracking-tight tabular-nums transition-colors ${
+                timerPhase === 'prep' && isTimerRunning ? 'text-cyan-400' : 'text-white'
+              }`}
+            >
               {remainingSeconds}
               <span className="text-2xl font-sans text-slate-400 font-medium ml-1">秒</span>
             </div>
             <div className="text-xs text-slate-400 mt-2 flex items-center gap-2">
-              <span>{isTimerRunning ? (isResting ? '休憩中...' : 'キープ中...') : '待機中'}</span>
+              <span>
+                {isTimerRunning
+                  ? timerPhase === 'prep'
+                    ? 'スタートまでの準備カウントダウン...'
+                    : isResting
+                    ? '休憩中...'
+                    : 'キープ中...'
+                  : '待機中'}
+              </span>
               {setsCount > 1 && (
                 <span className="text-emerald-400 font-mono font-bold">
                   (セット {currentSet}/{setsCount})
                 </span>
               )}
             </div>
+
+            {timerPhase === 'prep' && isTimerRunning && (
+              <button
+                type="button"
+                onClick={skipPrep}
+                className="mt-3 px-3.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 text-xs font-bold transition-all active:scale-95 flex items-center gap-1 shadow-sm"
+              >
+                <span>準備完了・スキップして開始</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Quick Presets & Picker Trigger */}
@@ -394,6 +502,52 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
                   {sec}秒
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Start Preparation Time Selector (開始までの準備時間) */}
+          <div className="flex flex-col gap-2 text-xs bg-slate-950/60 p-3 rounded-2xl border border-slate-800">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-300 font-semibold flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                <span>開始までの準備時間（構えカウントダウン）</span>
+              </span>
+              <span className="font-mono font-bold text-cyan-400">
+                {prepSeconds === 0 ? 'なし (0秒)' : `${prepSeconds}秒`}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPrepSeconds((s) => Math.max(0, s - 1))}
+                className="h-8 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-bold border border-slate-800 active:scale-95"
+                title="1秒短くする"
+              >
+                -1s
+              </button>
+              {[0, 3, 5, 8, 10].map((sec) => (
+                <button
+                  type="button"
+                  key={sec}
+                  onClick={() => setPrepSeconds(sec)}
+                  className={`flex-1 h-8 rounded-xl text-xs font-bold transition-all ${
+                    prepSeconds === sec
+                      ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                      : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-800'
+                  }`}
+                >
+                  {sec === 0 ? 'なし(0s)' : sec === 5 ? '5秒(標)' : `${sec}秒`}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPrepSeconds((s) => Math.min(30, s + 1))}
+                className="h-8 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-bold border border-slate-800 active:scale-95"
+                title="1秒長くする"
+              >
+                +1s
+              </button>
             </div>
           </div>
 

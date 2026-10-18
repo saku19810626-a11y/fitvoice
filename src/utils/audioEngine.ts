@@ -147,7 +147,7 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: '女性・クリア標準',
     gender: 'female',
     description: '聞き取りやすく落ち着いた丁寧なクリア標準女性ボイス',
-    speechRate: 0.85,
+    speechRate: 1.05,
     speechPitch: 1.05,
     samplePhrase: '次はフロントプランク、15秒です。構えて、スタート！',
   },
@@ -157,7 +157,7 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: '男性・重厚低音',
     gender: 'male',
     description: '一切の甘えを許さない重厚でキレのあるダンディ超低音ボイス',
-    speechRate: 0.80,
+    speechRate: 1.05,
     speechPitch: 0.62,
     samplePhrase: 'ブレるな。最後まで体幹を緩めるな。集中を切らすな！',
   },
@@ -167,7 +167,7 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: '男性・気合限界突破',
     gender: 'male',
     description: '妥協を粉砕し限界を超えさせる骨太のミリタリーボイス',
-    speechRate: 0.86,
+    speechRate: 1.10,
     speechPitch: 0.70,
     samplePhrase: '気合を入れろ！限界をぶち破れ！最後までフォームを崩すな！',
   },
@@ -177,7 +177,7 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: '男性・情熱的',
     gender: 'male',
     description: '太く力強い声で限界を引き出す熱血アスリートボイス',
-    speechRate: 0.88,
+    speechRate: 1.10,
     speechPitch: 0.82,
     samplePhrase: 'いい気迫だ！体幹をしっかり締めて、ここからいくぞ！',
   },
@@ -187,7 +187,7 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: '女性・明るい高音',
     gender: 'female',
     description: '元気いっぱいの高音トーンでモチベーションを高めるチアボイス',
-    speechRate: 0.88,
+    speechRate: 1.10,
     speechPitch: 1.34,
     samplePhrase: 'ナイスキープ！すごく良い調子です、このまま笑顔でファイトー！',
   },
@@ -197,7 +197,7 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: '女性・深呼吸スロー',
     gender: 'female',
     description: 'ゆったり落ち着いたトーンで深呼吸を促すマインドフルボイス',
-    speechRate: 0.76,
+    speechRate: 0.95,
     speechPitch: 0.88,
     samplePhrase: '息を深く吸って、ゆっくり吐き出します。体の伸びを感じましょう',
   },
@@ -207,7 +207,7 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: '女性・温かい励まし',
     gender: 'female',
     description: '温かい笑顔の声で最後まで寄り添ってくれるボイス',
-    speechRate: 0.84,
+    speechRate: 1.05,
     speechPitch: 1.18,
     samplePhrase: '素晴らしい集中力です！ラストまで自分のペースでやり遂げましょう！',
   },
@@ -217,7 +217,7 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: '中立・正確リズム',
     gender: 'neutral',
     description: '感情を排し正確な秒数と数字を淡々と刻む電子アナウンス',
-    speechRate: 0.84,
+    speechRate: 1.08,
     speechPitch: 1.22,
     samplePhrase: 'タイマーセット完了。３、２、１、スタート。正確に維持してください',
   },
@@ -227,7 +227,7 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: 'US English',
     gender: 'english',
     description: '本場海外ジムのようなシャープなネイティブ英語カウント',
-    speechRate: 0.85,
+    speechRate: 1.05,
     speechPitch: 1.02,
     samplePhrase: 'Ready, set, go! Keep your core tight, you got this!',
   },
@@ -281,15 +281,20 @@ export function getCharacterPhrase(
 
   switch (type) {
     case 'prep': {
-      if (char === 'bootcamp') return `${item}${set}${detail}！ 気合を入れて構えろ！`;
-      if (char === 'energetic') return `${item}${set}${detail}！ さあ、構えていこう！`;
-      if (char === 'strict') return `${item}${set}${detail}。構え、全集中`;
-      if (char === 'cheerful') return `${item}${set}${detail}！ 準備して、構えてね！`;
-      if (char === 'calm') return `${item}${set}${detail}。静かに息を整えて、構えましょう`;
-      if (char === 'motivator') return `${item}${set}${detail}！ リラックスして、構えていこう！`;
-      if (char === 'cyber') return `${item}${set}${detail}。ポジション移行、構えて`;
-      if (char === 'english_coach') return `Ready for ${item || 'next item'}. Get in position!`;
-      return `${item}${set}${detail}。構えて`;
+      const isQuickTimer = context?.itemName === 'キープタイマー';
+      const subject = isQuickTimer
+        ? (set ? `${context?.setNotice}、` : '') + (context?.detail || '')
+        : `${item}${set}${detail}`;
+
+      if (char === 'bootcamp') return `${subject}！ 構えろ！`;
+      if (char === 'energetic') return `${subject}！ 構えていこう！`;
+      if (char === 'strict') return `${subject}。構え`;
+      if (char === 'cheerful') return `${subject}！ 構えてね！`;
+      if (char === 'calm') return `${subject}。息を整えて、構えて`;
+      if (char === 'motivator') return `${subject}！ 構えていこう！`;
+      if (char === 'cyber') return `${subject}。構えて`;
+      if (char === 'english_coach') return `Ready for ${item || 'next'}. In position!`;
+      return `${subject}。構えて`;
     }
     case 'start': {
       if (char === 'bootcamp') return 'スタート！限界を突破しろ！';
@@ -455,12 +460,25 @@ class AudioEngine {
   private bgmVolume = 0.25;
   private bgmTimerId: number | null = null;
   private bgmActiveNodes: Array<AudioNode | { stop: () => void }> = [];
-  private silentAudioEl: HTMLAudioElement | null = null;
   private isBackgroundSessionActive = false;
   private constantVolumeMode = true; // FITVOICE起動中は音量を一定に維持（大きくなったり小さくなったりしない）
 
   constructor() {
+    this.configureAudioSession();
     this.initVoices();
+  }
+
+  /**
+   * Configures W3C Audio Session API for iOS Safari (16.4+) and modern mobile browsers.
+   * Enforces 'ambient' session type so that Web Audio and external background audio
+   * mix seamlessly WITHOUT any ducking, dipping, or volume surging.
+   */
+  public configureAudioSession() {
+    if (typeof navigator !== 'undefined' && 'audioSession' in navigator) {
+      try {
+        (navigator as any).audioSession.type = 'ambient';
+      } catch {}
+    }
   }
 
   private initVoices() {
@@ -491,21 +509,18 @@ class AudioEngine {
    * Unlock Web Audio API and Speech Synthesis for mobile Safari/Chrome on user gesture
    */
   public unlockAudio() {
-    if (this.isUnlocked || typeof window === 'undefined') return;
+    this.configureAudioSession();
+    if (typeof window === 'undefined') return;
     try {
       const ctx = this.getAudioContext();
       if (ctx.state === 'suspended') {
         ctx.resume();
       }
       if ('speechSynthesis' in window) {
-        // iOS Safari resume check
+        // iOS Safari resume check without triggering audio focus takeover
         if (window.speechSynthesis.paused) {
           window.speechSynthesis.resume();
         }
-        const u = new SpeechSynthesisUtterance(' ');
-        u.volume = 0.01;
-        u.rate = 2.0;
-        window.speechSynthesis.speak(u);
       }
       this.isUnlocked = true;
     } catch {
@@ -638,20 +653,22 @@ class AudioEngine {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.audioCtx = new AudioCtxClass();
 
-      // Master dynamics limiter/compressor preventing OS-level hardware AGC gain dips
-      const comp = this.audioCtx.createDynamicsCompressor();
-      comp.threshold.setValueAtTime(-2, this.audioCtx.currentTime);
-      comp.knee.setValueAtTime(10, this.audioCtx.currentTime);
-      comp.ratio.setValueAtTime(4, this.audioCtx.currentTime);
-      comp.attack.setValueAtTime(0.003, this.audioCtx.currentTime);
-      comp.release.setValueAtTime(0.25, this.audioCtx.currentTime);
-      comp.connect(this.audioCtx.destination);
-      this.masterCompressor = comp;
+      // Master Dynamics Compressor acting as a transparent limiter:
+      // Prevents simultaneous BGM + SFX peaks from clipping or triggering
+      // mobile device hardware AGC (speaker ducking / volume pumping).
+      const compressor = this.audioCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-6, this.audioCtx.currentTime);
+      compressor.knee.setValueAtTime(6, this.audioCtx.currentTime);
+      compressor.ratio.setValueAtTime(3, this.audioCtx.currentTime);
+      compressor.attack.setValueAtTime(0.005, this.audioCtx.currentTime);
+      compressor.release.setValueAtTime(0.05, this.audioCtx.currentTime);
+      compressor.connect(this.audioCtx.destination);
+      this.masterCompressor = compressor;
 
-      // Master sound effects bus with clean musical headroom
+      // Dedicated clean sound effects bus (routed through master compressor)
       const sfx = this.audioCtx.createGain();
-      sfx.gain.setValueAtTime(0.75, this.audioCtx.currentTime);
-      sfx.connect(comp);
+      sfx.gain.setValueAtTime(0.35, this.audioCtx.currentTime);
+      sfx.connect(this.masterCompressor);
       this.sfxGainNode = sfx;
     }
     if (this.audioCtx.state === 'suspended') {
@@ -681,13 +698,16 @@ class AudioEngine {
       osc.type = type;
       osc.frequency.setValueAtTime(freq, ctx.currentTime);
 
-      gain.gain.setValueAtTime(volume * 0.35, ctx.currentTime);
+      const toneVol = Math.max(0.02, Math.min(0.35, volume * 0.35));
+      gain.gain.setValueAtTime(toneVol, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durationMs / 1000);
 
       osc.connect(gain);
-      // Route through dedicated sfx bus so sound effects never cause BGM volume dipping
+      // Route through dedicated sfx bus into compressor so sound effects never cause BGM volume dipping
       if (this.sfxGainNode) {
         gain.connect(this.sfxGainNode);
+      } else if (this.masterCompressor) {
+        gain.connect(this.masterCompressor);
       } else {
         gain.connect(ctx.destination);
       }
@@ -700,20 +720,21 @@ class AudioEngine {
   }
 
   public playTick(volume = 0.5) {
-    this.playTone(880, 45, 'triangle', volume * 0.4);
+    this.playTone(880, 45, 'triangle', Math.min(0.3, volume * 0.4));
   }
 
   public playRepTone(volume = 0.5) {
-    this.playTone(1046.5, 90, 'sine', volume * 0.6); // C6
+    // Calibrated level: distinct and clear, but never overloading speaker AGC
+    this.playTone(1046.5, 90, 'sine', Math.min(0.35, volume * 0.45)); // C6
     this.vibrate(30);
   }
 
   public playCountdownTone(isFinal = false, volume = 0.5) {
     if (isFinal) {
-      this.playTone(1318.5, 240, 'sine', volume * 0.9); // E6
+      this.playTone(1318.5, 180, 'sine', Math.min(0.4, volume * 0.5)); // E6
       this.vibrate([60, 50, 60]);
     } else {
-      this.playTone(880, 110, 'sine', volume * 0.7); // A5
+      this.playTone(880, 90, 'sine', Math.min(0.35, volume * 0.45)); // A5
       this.vibrate(40);
     }
   }
@@ -811,6 +832,27 @@ class AudioEngine {
     }
   }
 
+  /**
+   * Returns true if speech synthesis is currently active or pending.
+   */
+  public isSpeaking(): boolean {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+    return window.speechSynthesis.speaking || window.speechSynthesis.pending || this.activeUtterances.size > 0;
+  }
+
+  /**
+   * Calculates the estimated duration in seconds for a text to be spoken
+   * at the current voice settings speechRate.
+   */
+  public estimateSpeechDurationSeconds(text: string, settings: VoiceSettings): number {
+    const rate = Math.max(0.60, Math.min(1.20, settings.speechRate ?? 0.85));
+    // In Japanese TTS, average speaking speed is ~5.2 characters per second at 1.0x rate.
+    const charsPerSec = 5.2 * rate;
+    const clean = text.replace(/[\s\u3000、。！!？?]/g, '');
+    const len = Math.max(1, clean.length);
+    return Math.max(0.8, Math.round((len / charsPerSec) * 10) / 10);
+  }
+
   public stopSpeaking() {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
@@ -866,19 +908,13 @@ class AudioEngine {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     try {
-      // Check if user wants steady volume (default) or dynamic ducking
-      const isConstantVol = settings.bgmConstantVolume !== false;
-      this.constantVolumeMode = isConstantVol;
-
-      if (!isConstantVol && settings.musicDuckingEnabled) {
-        this.duckBgm(true);
-      } else {
-        // Enforce solid 1.0 gain in constant volume mode with zero fluctuation
-        if (this.duckGainNode && this.audioCtx) {
-          const now = this.audioCtx.currentTime;
-          this.duckGainNode.gain.cancelScheduledValues(now);
-          this.duckGainNode.gain.setValueAtTime(1.0, now);
-        }
+      this.configureAudioSession();
+      // FITVOICE requirement: Music volume remains 100% steady and constant at all times
+      this.constantVolumeMode = true;
+      if (this.duckGainNode && this.audioCtx) {
+        const now = this.audioCtx.currentTime;
+        this.duckGainNode.gain.cancelScheduledValues(now);
+        this.duckGainNode.gain.setValueAtTime(1.0, now);
       }
 
       // iOS Safari background pause fix
@@ -900,9 +936,17 @@ class AudioEngine {
       // 1. Resolve character preset to guide pitch and comfortable pace
       const charPreset = getVoicePreset(settings.voiceCharacter);
 
-      // Clear, comfortable speed (default 0.85x; range 0.60 - 1.20)
-      const targetRate = settings.speechRate ?? charPreset.speechRate ?? 0.85;
-      utterance.rate = Math.max(0.60, Math.min(1.20, targetRate));
+      // Crisp, comfortable speed (default 1.05x; range 0.70 - 1.60)
+      let targetRate = settings.speechRate ?? charPreset.speechRate ?? 1.05;
+
+      // Auto-boost countdown cues ("3", "2", "1", "さん", "に", "いち") and short counting numbers
+      // so they finish crisply in ~0.35s well before the 1-second interval elapses.
+      const isShortCountdown = /^(さん|に|いち|[1-9]|10|3|2|1|スタート)[！!っ]?$/.test(text.trim());
+      if (isShortCountdown) {
+        targetRate = Math.max(1.22, targetRate * 1.18);
+      }
+
+      utterance.rate = Math.max(0.70, Math.min(1.60, targetRate));
 
       // Distinct, pronounced pitch per character (range 0.50 - 1.50)
       const targetPitch = settings.speechPitch ?? charPreset.speechPitch ?? 1.0;
@@ -957,21 +1001,26 @@ class AudioEngine {
 
       const cleanup = () => {
         this.activeUtterances.delete(utterance);
-        // Restore BGM only if dynamic ducking was used
-        if (!isConstantVol && settings.musicDuckingEnabled) {
-          this.duckBgm(false);
-        } else {
-          // Keep duck gain locked at 1.0
-          if (this.duckGainNode && this.audioCtx) {
-            const now = this.audioCtx.currentTime;
-            this.duckGainNode.gain.cancelScheduledValues(now);
-            this.duckGainNode.gain.setValueAtTime(1.0, now);
-          }
+        this.configureAudioSession();
+        // Keep duck gain locked at 1.0 so volume never pumps or fluctuates
+        if (this.duckGainNode && this.audioCtx) {
+          const now = this.audioCtx.currentTime;
+          this.duckGainNode.gain.cancelScheduledValues(now);
+          this.duckGainNode.gain.setValueAtTime(1.0, now);
         }
         if (onEndCallback) {
           try {
             onEndCallback();
           } catch {}
+        }
+      };
+
+      utterance.onstart = () => {
+        this.configureAudioSession();
+        if (this.duckGainNode && this.audioCtx) {
+          const now = this.audioCtx.currentTime;
+          this.duckGainNode.gain.cancelScheduledValues(now);
+          this.duckGainNode.gain.setValueAtTime(1.0, now);
         }
       };
 
@@ -994,9 +1043,7 @@ class AudioEngine {
         window.speechSynthesis.speak(utterance);
       }
     } catch {
-      if (!this.constantVolumeMode) {
-        this.duckBgm(false);
-      } else if (this.duckGainNode && this.audioCtx) {
+      if (this.duckGainNode && this.audioCtx) {
         const now = this.audioCtx.currentTime;
         this.duckGainNode.gain.cancelScheduledValues(now);
         this.duckGainNode.gain.setValueAtTime(1.0, now);
@@ -1168,29 +1215,14 @@ class AudioEngine {
    * and restore back to 100% when voice guidance ends.
    * When constantVolumeMode is active (FITVOICE default), volume is kept strictly steady at 1.0 without any fluctuations.
    */
-  public duckBgm(duck: boolean) {
+  public duckBgm(_duck: boolean) {
     // FITVOICE requirement: In constant volume mode, strictly enforce 1.0 gain and refuse any ducking
-    // to guarantee 100% steady music without volume fluctuations between exercises or sets.
-    if (this.constantVolumeMode) {
-      if (this.duckGainNode && this.audioCtx) {
-        const now = this.audioCtx.currentTime;
-        this.duckGainNode.gain.cancelScheduledValues(now);
-        this.duckGainNode.gain.setValueAtTime(1.0, now);
-      }
-      return;
-    }
-
-    if (!this.duckGainNode || !this.audioCtx) return;
-    try {
+    // to guarantee 100% steady music without volume fluctuations between exercises, reps, or timer countdowns.
+    if (this.duckGainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
       this.duckGainNode.gain.cancelScheduledValues(now);
-      this.duckGainNode.gain.setValueAtTime(this.duckGainNode.gain.value, now);
-      if (duck) {
-        this.duckGainNode.gain.linearRampToValueAtTime(0.18, now + 0.07);
-      } else {
-        this.duckGainNode.gain.linearRampToValueAtTime(1.0, now + 0.3);
-      }
-    } catch {}
+      this.duckGainNode.gain.setValueAtTime(1.0, now);
+    }
   }
 
   /**
@@ -1200,6 +1232,7 @@ class AudioEngine {
    * 100% steady, uninterrupted volume regardless of speech or timers.
    */
   public startBgm(mode: BgmMode = 'rhythmic', volume = 0.25) {
+    this.configureAudioSession();
     // If the exact same mode is already running, smoothly adjust volume without restarting nodes!
     if (this.currentBgmMode === mode && this.bgmGainNode !== null) {
       this.setBgmVolume(volume);
@@ -1222,24 +1255,19 @@ class AudioEngine {
       const masterGain = ctx.createGain();
       masterGain.gain.setValueAtTime(this.bgmVolume, ctx.currentTime);
 
-      // Dedicated ducking gain node (1.0 -> 0.18 -> 1.0)
+      // Dedicated ducking gain node (strictly locked at 1.0 for constant volume)
       const duckGain = ctx.createGain();
       duckGain.gain.setValueAtTime(1.0, ctx.currentTime);
 
       duckGain.connect(masterGain);
-      if (this.masterCompressor) {
-        masterGain.connect(this.masterCompressor);
-      } else {
-        masterGain.connect(ctx.destination);
-      }
+      // Route BGM directly to destination so SFX going into masterCompressor NEVER pumps BGM
+      masterGain.connect(ctx.destination);
 
       this.bgmGainNode = masterGain;
       this.duckGainNode = duckGain;
 
       // Ensure constant volume mode state is immediately enforced
-      if (this.constantVolumeMode) {
-        duckGain.gain.setValueAtTime(1.0, ctx.currentTime);
-      }
+      duckGain.gain.setValueAtTime(1.0, ctx.currentTime);
 
       if (mode === 'ambient') {
         this.initAmbientBgm(ctx, duckGain);
@@ -1256,6 +1284,14 @@ class AudioEngine {
   }
 
   public stopBgm() {
+    // If BGM is already off and no nodes are running, do nothing to avoid any audio focus disruption
+    if (this.currentBgmMode === 'off' && this.bgmActiveNodes.length === 0 && !this.bgmGainNode) {
+      return;
+    }
+
+    const hadActiveNodes = this.bgmActiveNodes.length > 0;
+    this.currentBgmMode = 'off';
+
     if (this.bgmTimerId !== null) {
       window.clearInterval(this.bgmTimerId);
       this.bgmTimerId = null;
@@ -1288,7 +1324,19 @@ class AudioEngine {
       this.bgmGainNode = null;
     }
 
-    this.currentBgmMode = 'off';
+    this.isBackgroundSessionActive = false;
+
+    // CRITICAL: NEVER set navigator.mediaSession.playbackState = 'none'!
+    // On iOS Safari and Android Chrome, setting playbackState = 'none' or modifying action handlers
+    // commands the system media manager to pause active background music (pausing Spotify).
+    // By not touching mediaSession when BGM is off, Spotify/Apple Music maintains uninterrupted playback.
+    if (hadActiveNodes && typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.metadata = null;
+      } catch {}
+    }
+
+    this.configureAudioSession();
   }
 
   // --- 1. Ambient Binaural Flow (Continuous Sacred 432Hz Fifths) ---
@@ -1361,6 +1409,9 @@ class AudioEngine {
     bassGain.gain.setValueAtTime(0.065, now);
     bassOsc.connect(bassGain);
     bassGain.connect(destination);
+    bassOsc.start(now);
+    this.bgmActiveNodes.push(bassOsc, bassGain);
+
     // 3. Steady, 100% constant-volume output (zero volume fluctuation)
     const rhythmGain = ctx.createGain();
     rhythmGain.gain.setValueAtTime(1.0, now);
@@ -1480,42 +1531,34 @@ class AudioEngine {
    */
   public startBackgroundAudioSession(title = 'FITVOICE 音声ガイダンス', subtitle = 'ワークアウト実行中') {
     if (typeof window === 'undefined') return;
+    this.configureAudioSession();
+
+    // When built-in BGM is off (Spotify / external music mode),
+    // NEVER touch mediaSession and NEVER play an HTML5 audio element.
+    // Doing so steals audio focus and forces iOS/Android to pause Spotify!
+    if (this.currentBgmMode === 'off') {
+      return;
+    }
+
     this.isBackgroundSessionActive = true;
-
-    try {
-      if (!this.silentAudioEl && typeof document !== 'undefined') {
-        const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
-        this.silentAudioEl = document.createElement('audio');
-        this.silentAudioEl.src = SILENT_WAV;
-        this.silentAudioEl.loop = true;
-        this.silentAudioEl.volume = 0.001; // Virtually inaudible carrier
-        this.silentAudioEl.setAttribute('playsinline', 'true');
-        this.silentAudioEl.setAttribute('webkit-playsinline', 'true');
-      }
-
-      if (this.silentAudioEl) {
-        this.silentAudioEl.play().catch(() => {});
-      }
-    } catch {}
-
     this.updateMediaSession(title, subtitle);
   }
 
   public stopBackgroundAudioSession() {
     this.isBackgroundSessionActive = false;
-    if (this.silentAudioEl) {
+    // When stopping built-in BGM, clear metadata without touching playbackState
+    // (Never set playbackState='none', which commands iOS/Android to pause Spotify)
+    if (this.currentBgmMode !== 'off' && typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
-        this.silentAudioEl.pause();
-      } catch {}
-    }
-    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
-      try {
-        navigator.mediaSession.playbackState = 'paused';
+        navigator.mediaSession.metadata = null;
       } catch {}
     }
   }
 
   public updateMediaSession(title: string, subtitle = 'FITVOICE トレーナー') {
+    // If BGM is off (Spotify mode), leave mediaSession alone so Spotify retains lock screen!
+    if (this.currentBgmMode === 'off') return;
+
     if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -1535,6 +1578,10 @@ class AudioEngine {
     onPrev?: () => void;
   }) {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    // If BGM is off (Spotify mode), NEVER touch action handlers so headphone controls remain 100% with Spotify!
+    if (this.currentBgmMode === 'off') {
+      return;
+    }
     try {
       if (handlers.onPlay) {
         navigator.mediaSession.setActionHandler('play', handlers.onPlay);

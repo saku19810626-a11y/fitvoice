@@ -85,7 +85,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     const maleVoice = audioEngine.findMaleJapaneseVoice();
     const patch: Partial<VoiceSettings> = {
       speechPitch: 0.62,
-      speechRate: 0.80,
+      speechRate: 1.05,
       voiceCharacter: 'strict',
       voiceURI: maleVoice ? maleVoice.voiceURI : '',
     };
@@ -102,7 +102,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     const femaleVoice = audioEngine.findFemaleJapaneseVoice();
     const patch: Partial<VoiceSettings> = {
       speechPitch: 1.05,
-      speechRate: 0.85,
+      speechRate: 1.05,
       voiceCharacter: 'natural',
       voiceURI: femaleVoice ? femaleVoice.voiceURI : '',
     };
@@ -217,45 +217,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   return (
     <div className="space-y-6 max-w-lg mx-auto pb-28">
-      {/* 1. Important Fix for "翌日開かない" Issue: iPhone Home Screen PWA Guide */}
-      <div className="bg-gradient-to-br from-amber-950/70 via-slate-900 to-slate-950 rounded-3xl border border-amber-500/40 p-5 space-y-3 shadow-xl">
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-xs font-black text-amber-300">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>翌日以降も0秒で確実に起動させる方法（iPhone）</span>
-            </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Google KeepやChromeから開くと、夜間にサーバーが休止した際「Please wait while your application starts...」の待機画面で止まることがあります。
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-slate-950/80 rounded-2xl p-3.5 border border-slate-800 text-[11px] space-y-2">
-          <div className="font-bold text-white flex items-center gap-1.5 text-xs">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>解決策: iPhoneの「ホーム画面に追加」を1回行うだけ！</span>
-          </div>
-          <ol className="space-y-1.5 list-decimal list-inside text-slate-300 leading-relaxed">
-            <li>
-              iPhone標準の<strong className="text-white">「Safari」</strong>でアプリURLを開く
-            </li>
-            <li>
-              画面下部の中央にある<strong className="text-white">「共有（四角に上矢印）」</strong>アイコンをタップ
-            </li>
-            <li>
-              メニュー内の<strong className="text-emerald-400 font-bold">「ホーム画面に追加」</strong>をタップ
-            </li>
-            <li>
-              右上の<strong className="text-white">「追加」</strong>をタップすると、iPhoneにアプリアイコンが作成されます
-            </li>
-          </ol>
-          <div className="mt-2 pt-2 border-t border-slate-800/80 text-[10px] text-slate-400 flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>ホーム画面のアイコンから起動すると、iPhone本体のキャッシュから即時起動（0.1秒）し、翌日以降も待機画面が出ずに確実に動きます。</span>
-          </div>
-        </div>
-      </div>
 
       {/* 2. Smartphone Voice Guidance Section */}
       <div className="bg-gradient-to-br from-emerald-950/70 via-slate-900 to-slate-950 rounded-3xl border border-emerald-500/40 p-5 space-y-3.5 shadow-xl">
@@ -577,17 +538,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
             <input
               type="range"
-              min="0.65"
-              max="1.20"
+              min="0.70"
+              max="1.50"
               step="0.05"
               value={settings.speechRate}
               onChange={(e) => update({ speechRate: parseFloat(e.target.value) })}
               className="w-full accent-emerald-500"
             />
             <div className="flex justify-between text-[9px] text-slate-500 font-mono">
-              <span>0.65x 落ち着いた</span>
-              <span>0.85x 標準</span>
-              <span>1.20x 速い</span>
+              <span>0.70x ゆっくり</span>
+              <span>1.05x 標準(推奨)</span>
+              <span>1.50x 速い</span>
             </div>
           </div>
 
@@ -944,6 +905,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </button>
               ))}
             </div>
+
+            {(settings.bgmMode || 'off') === 'off' && (
+              <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>外部音楽優先モード：SpotifyやApple Music等の再生を停止させず、タイマーや音声カウントのみを重ねて流します。</span>
+              </div>
+            )}
 
             {/* BGM Volume Slider (if not off) */}
             {settings.bgmMode && settings.bgmMode !== 'off' && (

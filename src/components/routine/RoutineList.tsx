@@ -73,23 +73,12 @@ export const RoutineList: React.FC<RoutineListProps> = ({
   return (
     <div className="space-y-6 max-w-lg mx-auto pb-24">
       {/* Top Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950/70 via-slate-900 to-slate-950 border border-emerald-500/30 p-6 shadow-xl">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>音声読み上げ＆タイマー連動</span>
-          </div>
-        </div>
-
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950/70 via-slate-900 to-slate-950 border border-emerald-500/30 p-5 shadow-xl">
         <h1 className="text-2xl font-black text-white tracking-tight">
           トレーニングメニュー
         </h1>
-        <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-          セット回数やキープ秒数、左右・前後交代を自由に設定可能。
-          矢印（↑/↓）ボタンでメニューの並び順も自由に変更できます。
-        </p>
 
-        <div className="mt-5">
+        <div className="mt-3.5">
           <button
             onClick={onCreateRoutine}
             className="w-full h-12 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center shadow-lg shadow-emerald-500/20 active:scale-98 transition-transform"

@@ -335,7 +335,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   enabled: true,
   voiceURI: '',
-  speechRate: 0.85, // 聞き取りやすく落ち着いた標準速度 (旧1.0/1.15の早口から聞き取りやすさ最優先に最適化)
+  speechRate: 1.05, // カウント前に読み上げが確実に終わる標準推奨速度 (キレが良く心地よいテンポ)
   speechPitch: 1.05,
   speechVolume: 1.0,
   phraseStyle: 'japanese_number', // いち, に, さん...
@@ -351,7 +351,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   keepScreenAwake: true,
   musicDuckingEnabled: true, // バックグラウンド音楽と同時再生
   bgmConstantVolume: true, // バックグラウンド音楽を一定の音量で維持（音量の上下動・変動を防止） (デフォルト: true)
-  bgmMode: 'rhythmic', // FITVOICE起動時に一定音量でBGMを再生
+  bgmMode: 'off', // デフォルトはオフ (Spotify等の外部音楽を停止させず優先)
   bgmVolume: 0.25,
 };
 
@@ -462,13 +462,14 @@ export class StorageService {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (!data) return DEFAULT_VOICE_SETTINGS;
       const parsed = JSON.parse(data);
-      if (parsed.speechRate === undefined || parsed.speechRate >= 0.95) {
-        parsed.speechRate = 0.85;
+      // Upgrade previous slow 0.85 default to brisk 1.05 so readouts finish crisply before count
+      if (parsed.speechRate === undefined || parsed.speechRate <= 0.88) {
+        parsed.speechRate = 1.05;
       }
       // FITVOICE起動時は常に一定音量モードを有効化し音量の上下変動を防止
       parsed.bgmConstantVolume = true;
-      if (!parsed.bgmMode || parsed.bgmMode === 'off') {
-        parsed.bgmMode = 'rhythmic';
+      if (parsed.bgmMode === undefined) {
+        parsed.bgmMode = 'off';
       }
       return { ...DEFAULT_VOICE_SETTINGS, ...parsed };
     } catch {

@@ -78,11 +78,19 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
 
   const handleToggleBgm = (mode: BgmMode) => {
     setLiveBgmMode(mode);
+    audioEngine.configureAudioSession();
     if (mode === 'off') {
       audioEngine.stopBgm();
     } else {
       audioEngine.startBgm(mode, voiceSettings.bgmVolume ?? 0.25);
-      audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
+      audioEngine.setConstantVolumeMode(true);
+      audioEngine.startBackgroundAudioSession(routine?.name || 'FITVOICE', currentItem?.name);
+      audioEngine.setMediaSessionActionHandlers({
+        onPlay: () => setIsPaused(false),
+        onPause: () => setIsPaused(true),
+        onNext: () => skipNextRef.current(),
+        onPrev: () => skipPrevRef.current(),
+      });
     }
   };
 
@@ -90,6 +98,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   useEffect(() => {
     if (!isOpen || !routine || routine.items.length === 0) return;
 
+    audioEngine.configureAudioSession();
     audioEngine.unlockAudio();
 
     if (effectiveVoiceSettings.keepScreenAwake) {
@@ -97,23 +106,24 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     }
 
     // Set steady constant volume mode (prevents music pumping between exercises or reps)
-    audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
+    audioEngine.setConstantVolumeMode(true);
 
-    // Start background audio keep-alive carrier so timer & speech survive backgrounding
-    audioEngine.startBackgroundAudioSession(routine.name, routine.items[0]?.name);
-
-    // Start built-in BGM if configured
+    // Only start built-in BGM and mediaSession when NOT using external music (off)
     if (liveBgmMode !== 'off') {
+      audioEngine.startBackgroundAudioSession(routine.name, routine.items[0]?.name);
       audioEngine.startBgm(liveBgmMode, voiceSettings.bgmVolume ?? 0.25);
+      audioEngine.setMediaSessionActionHandlers({
+        onPlay: () => setIsPaused(false),
+        onPause: () => setIsPaused(true),
+        onNext: () => skipNextRef.current(),
+        onPrev: () => skipPrevRef.current(),
+      });
+    } else {
+      // External music (Spotify etc.) mode: ensure built-in BGM is off so Spotify flows smoothly
+      if (audioEngine.isBgmPlaying()) {
+        audioEngine.stopBgm();
+      }
     }
-
-    // Register lock-screen and wireless headphone action handlers
-    audioEngine.setMediaSessionActionHandlers({
-      onPlay: () => setIsPaused(false),
-      onPause: () => setIsPaused(true),
-      onNext: () => skipNextRef.current(),
-      onPrev: () => skipPrevRef.current(),
-    });
 
     isCompletingRef.current = false;
     setCurrentIndex(0);
@@ -124,8 +134,9 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       if (timerRef.current) clearInterval(timerRef.current);
       audioEngine.releaseWakeLock();
       audioEngine.stopSpeaking();
-      // Keep background music running continuously at constant volume across FITVOICE
-      audioEngine.stopBackgroundAudioSession();
+      if (liveBgmMode !== 'off') {
+        audioEngine.stopBackgroundAudioSession();
+      }
     };
   }, [isOpen, routine]);
 
@@ -160,7 +171,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     setCurrentReps(0);
     setIsPaused(false);
     announcedRefs.current.clear();
-    audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
+    audioEngine.configureAudioSession();
+    audioEngine.setConstantVolumeMode(true);
 
     const totalSets = item.sets || 1;
     const setNotice = totalSets > 1 ? `第${setNum}セット` : '';
@@ -202,8 +214,14 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
               return 0;
             }
           }
+
           audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
-          return prev - 1;
+          const nextCount = prev - 1;
+          if (nextCount <= 3 && nextCount >= 1 && effectiveVoiceSettings.announceMilestones) {
+            const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, nextCount);
+            audioEngine.speak(countCall, effectiveVoiceSettings, true);
+          }
+          return nextCount;
         });
       }
 
@@ -231,12 +249,12 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             }
           }
 
-          // 3, 2, 1 countdown
+          // 3, 2, 1 countdown (interrupt: true so countdown speaks without being blocked)
           if (next <= 3 && next >= 1) {
             audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
             if (effectiveVoiceSettings.announceMilestones) {
               const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, next);
-              audioEngine.speak(countCall, effectiveVoiceSettings, false);
+              audioEngine.speak(countCall, effectiveVoiceSettings, true);
             }
           }
 
@@ -431,7 +449,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       setPhase('rest');
       setRemainingSeconds(intervalSec);
       announcedRefs.current.clear();
-      audioEngine.setConstantVolumeMode(effectiveVoiceSettings.bgmConstantVolume !== false);
+      audioEngine.configureAudioSession();
+      audioEngine.setConstantVolumeMode(true);
 
       if (hasMoreSets) {
         const targetNotice = `第${currentSet + 1}セット準備`;

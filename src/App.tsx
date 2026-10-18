@@ -78,39 +78,64 @@ export default function App() {
     };
   }, [syncKey]);
 
-  // Start background music at constant steady volume on FITVOICE launch
+  // Start background music at constant steady volume on FITVOICE launch (if not off)
   useEffect(() => {
     const settings = StorageService.getVoiceSettings();
-    const mode = settings.bgmMode && settings.bgmMode !== 'off' ? settings.bgmMode : 'rhythmic';
+    const mode = settings.bgmMode || 'off';
     const volume = settings.bgmVolume ?? 0.25;
-    audioEngine.setConstantVolumeMode(settings.bgmConstantVolume !== false);
+    audioEngine.configureAudioSession();
+    audioEngine.setConstantVolumeMode(true);
 
     const tryStart = () => {
-      audioEngine.unlockAudio();
-      if (!audioEngine.isBgmPlaying()) {
-        audioEngine.startBgm(mode, volume);
+      audioEngine.configureAudioSession();
+      if (mode !== 'off') {
+        audioEngine.unlockAudio();
+        if (!audioEngine.isBgmPlaying()) {
+          audioEngine.startBgm(mode, volume);
+        }
       }
     };
 
     // Attempt immediately if browser already allows audio
     tryStart();
 
-    // Attach user gesture listeners for browsers requiring first interaction to play audio
+    // Attach user gesture listeners for mobile browsers requiring first interaction to play audio
     const handleGesture = () => {
       tryStart();
       window.removeEventListener('pointerdown', handleGesture);
       window.removeEventListener('touchstart', handleGesture);
+      window.removeEventListener('touchend', handleGesture);
+      window.removeEventListener('click', handleGesture);
       window.removeEventListener('keydown', handleGesture);
     };
 
     window.addEventListener('pointerdown', handleGesture, { once: true });
     window.addEventListener('touchstart', handleGesture, { once: true });
+    window.addEventListener('touchend', handleGesture, { once: true });
+    window.addEventListener('click', handleGesture, { once: true });
     window.addEventListener('keydown', handleGesture, { once: true });
+
+    // Handle return from lock screen or background tab
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        audioEngine.configureAudioSession();
+        if (mode !== 'off') {
+          audioEngine.unlockAudio();
+          if (!audioEngine.isBgmPlaying()) {
+            audioEngine.startBgm(mode, volume);
+          }
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       window.removeEventListener('pointerdown', handleGesture);
       window.removeEventListener('touchstart', handleGesture);
+      window.removeEventListener('touchend', handleGesture);
+      window.removeEventListener('click', handleGesture);
       window.removeEventListener('keydown', handleGesture);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
