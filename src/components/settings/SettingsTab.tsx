@@ -30,8 +30,6 @@ import {
 import { VoiceSettings, PhraseStyle, CustomRoutine, BgmMode } from '../../types';
 import {
   audioEngine,
-  VOICE_CHARACTER_PRESETS,
-  VoiceCharacterPreset,
   BUILTIN_PHONETIC_DICTIONARY,
 } from '../../utils/audioEngine';
 import { StorageService } from '../../utils/storage';
@@ -81,17 +79,46 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     }
   };
 
+  const isMaleSelected =
+    (settings.speechPitch && settings.speechPitch <= 0.8) ||
+    settings.voiceCharacter === 'strict' ||
+    settings.voiceCharacter === 'energetic' ||
+    (settings.voiceURI && settings.voiceURI.toLowerCase().includes('otoya'));
+
+  const isFemaleSelected =
+    !isMaleSelected &&
+    ((settings.speechPitch && settings.speechPitch >= 1.08) ||
+      (settings.voiceURI && (settings.voiceURI.toLowerCase().includes('kyoko') || settings.voiceURI.toLowerCase().includes('female'))));
+
+  const isStandardSelected = !isMaleSelected && !isFemaleSelected;
+
+  const handleSetStandardTone = () => {
+    const patch: Partial<VoiceSettings> = {
+      speechPitch: 1.0,
+      speechRate: 1.05,
+      voiceCharacter: 'natural',
+      voiceURI: '',
+    };
+    update(patch);
+    setActivePresetId('natural');
+    audioEngine.speak('標準音声に設定しました。１、２、３、スタート！', {
+      ...settings,
+      ...patch,
+      enabled: true,
+    });
+  };
+
   const handleSetMaleTone = () => {
     const maleVoice = audioEngine.findMaleJapaneseVoice();
     const patch: Partial<VoiceSettings> = {
-      speechPitch: 0.62,
+      speechPitch: 0.70,
       speechRate: 1.05,
       voiceCharacter: 'strict',
       voiceURI: maleVoice ? maleVoice.voiceURI : '',
     };
     update(patch);
     setActivePresetId('strict');
-    audioEngine.speak('男性コーチの低音ボイスに設定しました。１、２、３、スタート！', {
+    audioEngine.speak('男性の低音ボイスに設定しました。１、２、３、スタート！', {
       ...settings,
       ...patch,
       enabled: true,
@@ -101,14 +128,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleSetFemaleTone = () => {
     const femaleVoice = audioEngine.findFemaleJapaneseVoice();
     const patch: Partial<VoiceSettings> = {
-      speechPitch: 1.05,
+      speechPitch: 1.10,
       speechRate: 1.05,
       voiceCharacter: 'natural',
       voiceURI: femaleVoice ? femaleVoice.voiceURI : '',
     };
     update(patch);
     setActivePresetId('natural');
-    audioEngine.speak('女性トレーナーのクリアボイスに設定しました。１、２、３、スタート！', {
+    audioEngine.speak('女性のクリアボイスに設定しました。１、２、３、スタート！', {
       ...settings,
       ...patch,
       enabled: true,
@@ -191,25 +218,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setTimeout(() => setIsPlayingTest(false), 3500);
   };
 
-  const handleApplyPreset = (preset: VoiceCharacterPreset) => {
-    setActivePresetId(preset.id);
-    const bestVoice = audioEngine.findBestVoiceForCharacter(preset.id);
-    const nextSettings: VoiceSettings = {
-      ...settings,
-      voiceCharacter: preset.id,
-      voiceURI: bestVoice ? bestVoice.voiceURI : '',
-      speechRate: preset.speechRate,
-      speechPitch: preset.speechPitch,
-    };
-    update({
-      voiceCharacter: preset.id,
-      voiceURI: bestVoice ? bestVoice.voiceURI : '',
-      speechRate: preset.speechRate,
-      speechPitch: preset.speechPitch,
-    });
-    handleTestVoice(nextSettings, preset.samplePhrase);
-  };
-
   const handleConfirmReset = () => {
     onResetData();
     setShowResetConfirm(false);
@@ -286,56 +294,61 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </button>
         </div>
 
-        {/* Voice Character / Personality Presets */}
+        {/* 1. Voice Tone Selection (Simple 3 options: Standard, Male, Female) */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>音声キャラクター（声質・トーン）</span>
+            <label className="text-xs font-semibold text-slate-300">
+              声の種類（トーン）
             </label>
-            <span className="text-[10px] text-slate-400">タップで適用＆試聴</span>
+            <span className="text-[10px] text-slate-400">タップですぐ切り替え＆試聴</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            {VOICE_CHARACTER_PRESETS.map((preset) => {
-              const isSelected = activePresetId === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => handleApplyPreset(preset)}
-                  className={`p-3 rounded-2xl text-left border transition-all relative overflow-hidden group ${
-                    isSelected
-                      ? 'bg-emerald-500/15 border-emerald-500/60 shadow-sm shadow-emerald-500/10'
-                      : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-bold text-white">{preset.name}</span>
-                    <span
-                      className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
-                        isSelected
-                          ? 'bg-emerald-400 text-slate-950 font-bold'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {preset.badge}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 leading-tight">
-                    {preset.description}
-                  </p>
-                  <div className="mt-2 flex items-center justify-between text-[9px] text-slate-400 font-mono">
-                    <span>速度 {preset.speechRate}x</span>
-                    <span>高さ {preset.speechPitch}x</span>
-                  </div>
-                </button>
-              );
-            })}
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={handleSetStandardTone}
+              className={`py-3 px-2 rounded-2xl text-center border transition-all active:scale-[0.98] ${
+                isStandardSelected
+                  ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
+                  : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-300'
+              }`}
+            >
+              <div className="text-base mb-1">🌟</div>
+              <div className="text-xs font-bold text-white">標準音声</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">クリア・標準</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSetMaleTone}
+              className={`py-3 px-2 rounded-2xl text-center border transition-all active:scale-[0.98] ${
+                isMaleSelected
+                  ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-sm ring-1 ring-cyan-500/40'
+                  : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-300'
+              }`}
+            >
+              <div className="text-base mb-1">👨</div>
+              <div className="text-xs font-bold text-white">男性声</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">低音・力強い</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSetFemaleTone}
+              className={`py-3 px-2 rounded-2xl text-center border transition-all active:scale-[0.98] ${
+                isFemaleSelected
+                  ? 'bg-pink-500/20 border-pink-500 text-white shadow-sm ring-1 ring-pink-500/40'
+                  : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-300'
+              }`}
+            >
+              <div className="text-base mb-1">👩</div>
+              <div className="text-xs font-bold text-white">女性声</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">高音・明るい</div>
+            </button>
           </div>
         </div>
 
-        {/* Voice Selector from Device */}
+        {/* 2. Voice Selector from Device */}
         <div className="space-y-2 pt-1 border-t border-slate-800">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-slate-300 block">
@@ -394,55 +407,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </p>
           )}
 
-          {/* Quick Voice Tone Toggles (Male Coach / Female Trainer) */}
-          <div className="pt-1 space-y-1.5">
-            <span className="text-[11px] font-semibold text-slate-300 block">
-              1タップで声色を切り替え（iPhone本体の設定不要）
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleSetMaleTone}
-                className="py-2.5 px-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-left transition-all active:scale-[0.98] group"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white flex items-center gap-1">
-                    <span>👨 男性コーチ風</span>
-                  </span>
-                  <span className="text-[9px] bg-cyan-500/20 text-cyan-300 px-1.5 py-0.2 rounded font-mono">
-                    低音・力強い
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  引き締まった低音ピッチで集中力を高めます
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSetFemaleTone}
-                className="py-2.5 px-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-left transition-all active:scale-[0.98] group"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white flex items-center gap-1">
-                    <span>👩 女性トレーナー風</span>
-                  </span>
-                  <span className="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded font-mono">
-                    高音・クリア
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  明るく聞き取りやすい標準トーンです
-                </p>
-              </button>
-            </div>
-          </div>
-
           {japaneseVoices.length > 0 && (
             <p className="text-[10px] text-slate-400">
               ※ お使いのブラウザ・端末から {japaneseVoices.length} 種類の日本語音声を検出しました
             </p>
           )}
+        </div>
 
           {/* iPhone Voice Addition Guide & Troubleshooting Box */}
           <div className="mt-3 bg-gradient-to-br from-indigo-950/60 via-slate-900 to-slate-950 border border-indigo-500/35 rounded-2xl p-4 space-y-3">
@@ -489,15 +459,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
               <div className="space-y-1 pt-1 border-t border-slate-800">
                 <strong className="text-cyan-400 font-bold block text-xs">
-                  解決策②：アプリ内の「男性コーチ風」「キャラクター」を使う（最も簡単！）
+                  解決策②：アプリ内の「男性声」「女性声」を使う（最も簡単！）
                 </strong>
                 <p className="text-[10px] text-slate-300 leading-relaxed">
-                  iPhoneの設定を行わなくても、すぐ上の<strong className="text-white">「👨 男性コーチ風」</strong>ボタンを押したり、上の<strong className="text-white">「音声キャラクター（熱血アスリート・ストイック等）」</strong>を選ぶだけで、アプリが声の高さや速度を自動調整し、同じiPhoneでも力強い男性声や元気な声で今すぐトレーニングできます！
+                  iPhone本体の設定を行わなくても、すぐ上の<strong className="text-white">「👨 男性声」</strong>または<strong className="text-white">「👩 女性声」</strong>ボタンを押すだけで、アプリが声の高さや速度を自動調整し、力強い男性声や明るい女性声で今すぐトレーニングできます！
                 </p>
               </div>
             </div>
           </div>
-        </div>
 
         {/* Phrase Style */}
         <div className="space-y-2">
@@ -858,8 +827,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             />
           </div>
 
-          {/* Built-in Workout BGM Selector */}
-          <div className="space-y-2 pt-1">
+          {/* Built-in Workout BGM Selector (Simple ON / OFF) */}
+          <div className="space-y-3 pt-1">
             <div className="flex items-center justify-between">
               <div>
                 <div className="font-bold text-white flex items-center gap-1.5 text-xs">
@@ -867,48 +836,81 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   <span>内蔵ワークアウトBGM</span>
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  音楽アプリを起動しなくても、アプリ内で一定音量のワークアウトBGMを再生可能
+                  音楽アプリを起動しなくても、アプリ内で一定音量のワークアウトBGMを再生
                 </div>
               </div>
-              <span className="font-mono text-xs font-bold text-emerald-400">
-                {settings.bgmMode === 'lofi'
-                  ? 'Lo-Fi'
-                  : settings.bgmMode === 'rhythmic'
-                  ? 'リズミカル'
-                  : settings.bgmMode === 'electronic'
-                  ? 'エレクトロ'
-                  : settings.bgmMode === 'ambient'
-                  ? 'アンビエント'
-                  : 'オフ'}
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const isCurrentlyOn = settings.bgmMode && settings.bgmMode !== 'off';
+                  update({ bgmMode: isCurrentlyOn ? 'off' : 'rhythmic' });
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  settings.bgmMode && settings.bgmMode !== 'off'
+                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                    : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                {settings.bgmMode && settings.bgmMode !== 'off' ? 'BGM ON' : 'BGM OFF'}
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-              {[
-                { id: 'off', label: 'オフ (Spotify等)' },
-                { id: 'lofi', label: '☕ Lo-Fi' },
-                { id: 'rhythmic', label: '⚡ リズム' },
-                { id: 'electronic', label: '🚀 電子' },
-                { id: 'ambient', label: '🌿 環境音' },
-              ].map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => update({ bgmMode: m.id as BgmMode })}
-                  className={`py-2 px-2 rounded-xl text-xs font-bold transition-all border ${
-                    (settings.bgmMode || 'off') === m.id
-                      ? 'bg-indigo-500 text-slate-950 border-indigo-400 shadow-sm'
-                      : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
+            {/* Simple 2-Option Choice: OFF or ON */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => update({ bgmMode: 'off' })}
+                className={`p-3 rounded-2xl text-left border transition-all active:scale-[0.98] ${
+                  (settings.bgmMode || 'off') === 'off'
+                    ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
+                    : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                    <span>BGM オフ</span>
+                  </span>
+                  {(settings.bgmMode || 'off') === 'off' && (
+                    <span className="text-[9px] bg-emerald-500/30 text-emerald-300 font-bold px-1.5 py-0.5 rounded-md">
+                      選択中
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 leading-tight">
+                  SpotifyやApple Music等の外部音楽を停止させず優先
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => update({ bgmMode: 'rhythmic' })}
+                className={`p-3 rounded-2xl text-left border transition-all active:scale-[0.98] ${
+                  settings.bgmMode && settings.bgmMode !== 'off'
+                    ? 'bg-indigo-500/20 border-indigo-500 text-white shadow-sm ring-1 ring-indigo-500/40'
+                    : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Music className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>BGM オン</span>
+                  </span>
+                  {settings.bgmMode && settings.bgmMode !== 'off' && (
+                    <span className="text-[9px] bg-indigo-500/30 text-indigo-300 font-bold px-1.5 py-0.5 rounded-md">
+                      選択中
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 leading-tight">
+                  アプリ内蔵のワークアウト音楽を一定音量で自動再生
+                </p>
+              </button>
             </div>
 
             {(settings.bgmMode || 'off') === 'off' && (
-              <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>外部音楽優先モード：SpotifyやApple Music等の再生を停止させず、タイマーや音声カウントのみを重ねて流します。</span>
               </div>
             )}

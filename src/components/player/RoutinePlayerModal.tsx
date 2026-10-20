@@ -68,7 +68,6 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
 
   // Background Music (BGM) & Media Session
   const [liveBgmMode, setLiveBgmMode] = useState<BgmMode>(voiceSettings.bgmMode || 'off');
-  const [showBgmMenu, setShowBgmMenu] = useState(false);
 
   const timerRef = useRef<number | null>(null);
   const announcedRefs = useRef<Set<string>>(new Set());
@@ -632,72 +631,32 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
-            {/* Live BGM Mode Toggle & Popover */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowBgmMenu(!showBgmMenu)}
-                className={`p-2 rounded-xl border transition-colors flex items-center gap-1 text-xs ${
-                  liveBgmMode !== 'off'
-                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
-                    : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-400 hover:text-white'
-                }`}
-                title="ワークアウトBGM / バックグラウンド音楽"
-              >
-                <Music className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline text-[10px] font-bold">
-                  {liveBgmMode === 'off'
-                    ? 'BGM'
-                    : liveBgmMode === 'lofi'
-                    ? 'Lo-Fi'
-                    : liveBgmMode === 'rhythmic'
-                    ? 'リズム'
-                    : liveBgmMode === 'electronic'
-                    ? '電子'
-                    : '環境'}
-                </span>
-              </button>
-
-              {showBgmMenu && (
-                <div className="absolute right-0 top-full mt-2 w-56 p-2.5 rounded-2xl bg-slate-900 border border-slate-750 shadow-2xl z-50 text-xs space-y-2">
-                  <div className="flex items-center justify-between text-slate-300 font-bold text-[11px] pb-1 border-b border-slate-800">
-                    <span className="flex items-center gap-1.5">
-                      <Music className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>ワークアウトBGM</span>
-                    </span>
-                    <span className="text-[10px] text-emerald-400 font-mono">一定音量維持</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1 text-[10px] font-semibold">
-                    {[
-                      { id: 'off', label: 'オフ(Spotify等)' },
-                      { id: 'lofi', label: '☕ Lo-Fi' },
-                      { id: 'rhythmic', label: '⚡ リズム' },
-                      { id: 'electronic', label: '🚀 エレクトロ' },
-                      { id: 'ambient', label: '🌿 アンビエント' },
-                    ].map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          handleToggleBgm(m.id as BgmMode);
-                          setShowBgmMenu(false);
-                        }}
-                        className={`p-1.5 rounded-lg text-left transition-colors truncate ${
-                          liveBgmMode === m.id
-                            ? 'bg-emerald-500 text-slate-950 font-bold'
-                            : 'bg-slate-950/70 text-slate-300 hover:bg-slate-800'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[9px] text-slate-400 leading-tight pt-1 border-t border-slate-800">
-                    ※ 種目間や読み上げ間隔でも音量は一定のまま、大きくなったり小さくなったりせずスムーズに流れます
-                  </p>
-                </div>
+            {/* Live BGM Mode 1-Tap Toggle (ON / OFF) */}
+            <button
+              type="button"
+              onClick={() => {
+                const nextMode = liveBgmMode === 'off' ? 'rhythmic' : 'off';
+                handleToggleBgm(nextMode);
+              }}
+              className={`p-2 rounded-xl border transition-all active:scale-95 flex items-center gap-1.5 text-xs ${
+                liveBgmMode !== 'off'
+                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-sm'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-400 hover:text-white'
+              }`}
+              title={liveBgmMode !== 'off' ? '内蔵BGMをオフにする (Spotify等優先)' : '内蔵BGMをオンにする'}
+            >
+              {liveBgmMode !== 'off' ? (
+                <>
+                  <Music className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="text-[10px] font-bold">BGM ON</span>
+                </>
+              ) : (
+                <>
+                  <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-[10px] font-bold">BGM OFF</span>
+                </>
               )}
-            </div>
+            </button>
 
             {onOpenSmartphoneVoiceGuide && (
               <button

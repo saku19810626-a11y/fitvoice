@@ -280,6 +280,7 @@ export default function App() {
         {activeTab === 'quick' && (
           <QuickTimerTab
             voiceSettings={voiceSettings}
+            onUpdateVoiceSettings={handleUpdateVoiceSettings}
             onOpenSmartphoneVoiceGuide={() => setIsSmartphoneVoiceModalOpen(true)}
           />
         )}

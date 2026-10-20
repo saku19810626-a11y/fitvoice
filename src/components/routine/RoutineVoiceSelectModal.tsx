@@ -13,7 +13,6 @@ import {
 import { CustomRoutine, RoutineVoiceOverride, VoiceSettings, PhraseStyle } from '../../types';
 import {
   audioEngine,
-  VOICE_CHARACTER_PRESETS,
   getVoicePreset,
   resolveRoutineVoiceSettings,
 } from '../../utils/audioEngine';
@@ -69,6 +68,50 @@ export const RoutineVoiceSelectModal: React.FC<RoutineVoiceSelectModalProps> = (
   }, [isOpen, routine, voiceSettings]);
 
   if (!isOpen || !routine) return null;
+
+  const isMaleSelected =
+    (speechPitch && speechPitch <= 0.8) ||
+    selectedCharacter === 'strict' ||
+    selectedCharacter === 'energetic' ||
+    (selectedVoiceURI && selectedVoiceURI.toLowerCase().includes('otoya'));
+
+  const isFemaleSelected =
+    !isMaleSelected &&
+    ((speechPitch && speechPitch >= 1.08) ||
+      (selectedVoiceURI &&
+        (selectedVoiceURI.toLowerCase().includes('kyoko') ||
+          selectedVoiceURI.toLowerCase().includes('female'))));
+
+  const isStandardSelected = !isMaleSelected && !isFemaleSelected;
+
+  const handleSelectStandard = () => {
+    setSelectedCharacter('natural');
+    setSelectedVoiceURI('');
+    setSpeechPitch(1.0);
+    setSpeechRate(1.05);
+    setUseCustomVoice(true);
+    handlePlayTest('natural', 1.05, 1.0);
+  };
+
+  const handleSelectMale = () => {
+    const maleVoice = audioEngine.findMaleJapaneseVoice(availableVoices);
+    setSelectedCharacter('strict');
+    setSelectedVoiceURI(maleVoice ? maleVoice.voiceURI : '');
+    setSpeechPitch(0.70);
+    setSpeechRate(1.05);
+    setUseCustomVoice(true);
+    handlePlayTest('strict', 1.05, 0.70);
+  };
+
+  const handleSelectFemale = () => {
+    const femaleVoice = audioEngine.findFemaleJapaneseVoice(availableVoices);
+    setSelectedCharacter('natural');
+    setSelectedVoiceURI(femaleVoice ? femaleVoice.voiceURI : '');
+    setSpeechPitch(1.10);
+    setSpeechRate(1.05);
+    setUseCustomVoice(true);
+    handlePlayTest('natural', 1.05, 1.10);
+  };
 
   const handleApplyPreset = (presetId: string) => {
     const preset = getVoicePreset(presetId);
@@ -205,57 +248,73 @@ export const RoutineVoiceSelectModal: React.FC<RoutineVoiceSelectModalProps> = (
             </div>
           </div>
 
-          {/* Trainer Voice Characters Grid (always visible so user can easily preview and select) */}
+          {/* Voice Tone Selection (Simple 3 options) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>トレーナー音声キャラクター（タップで即時試聴）</span>
+                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                <span>声の種類（トーン）</span>
               </label>
-              <span className="text-[10px] text-slate-400">全9種類</span>
+              <span className="text-[10px] text-slate-400">タップで即時試聴</span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {VOICE_CHARACTER_PRESETS.map((preset) => {
-                const isSelected = useCustomVoice && selectedCharacter === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => handleApplyPreset(preset.id)}
-                    className={`p-2.5 rounded-xl text-left border transition-all relative overflow-hidden group active:scale-98 ${
-                      isSelected
-                        ? 'bg-emerald-500/20 border-emerald-500 shadow-sm shadow-emerald-500/20'
-                        : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <span className="text-xs font-bold text-white truncate">
-                        {preset.name}
-                      </span>
-                      {isSelected && (
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                      )}
-                    </div>
-                    <span
-                      className={`text-[9px] px-1 py-0.2 rounded font-semibold inline-block mb-1 ${
-                        isSelected
-                          ? 'bg-emerald-400 text-slate-950 font-bold'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {preset.badge}
-                    </span>
-                    <p className="text-[10px] text-slate-400 line-clamp-2 leading-tight">
-                      {preset.description}
-                    </p>
-                    <div className="mt-1.5 flex items-center justify-between text-[9px] text-slate-400 font-mono">
-                      <span>{preset.speechRate}x</span>
-                      <span>ピッチ{preset.speechPitch}</span>
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={handleSelectStandard}
+                className={`p-3 rounded-2xl text-center border transition-all active:scale-[0.98] ${
+                  isStandardSelected
+                    ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
+                    : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
+                }`}
+              >
+                <div className="text-base mb-1">🌟</div>
+                <div className="text-xs font-bold text-white">標準音声</div>
+                <div className="text-[10px] text-slate-400 mt-0.5">クリア・標準</div>
+                {isStandardSelected && (
+                  <div className="mt-1 flex justify-center">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  </div>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSelectMale}
+                className={`p-3 rounded-2xl text-center border transition-all active:scale-[0.98] ${
+                  isMaleSelected
+                    ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-sm ring-1 ring-cyan-500/40'
+                    : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
+                }`}
+              >
+                <div className="text-base mb-1">👨</div>
+                <div className="text-xs font-bold text-white">男性声</div>
+                <div className="text-[10px] text-slate-400 mt-0.5">低音・力強い</div>
+                {isMaleSelected && (
+                  <div className="mt-1 flex justify-center">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                  </div>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSelectFemale}
+                className={`p-3 rounded-2xl text-center border transition-all active:scale-[0.98] ${
+                  isFemaleSelected
+                    ? 'bg-pink-500/20 border-pink-500 text-white shadow-sm ring-1 ring-pink-500/40'
+                    : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
+                }`}
+              >
+                <div className="text-base mb-1">👩</div>
+                <div className="text-xs font-bold text-white">女性声</div>
+                <div className="text-[10px] text-slate-400 mt-0.5">高音・明るい</div>
+                {isFemaleSelected && (
+                  <div className="mt-1 flex justify-center">
+                    <span className="w-1.5 h-1.5 rounded-full bg-pink-400" />
+                  </div>
+                )}
+              </button>
             </div>
           </div>
 
@@ -264,7 +323,9 @@ export const RoutineVoiceSelectModal: React.FC<RoutineVoiceSelectModalProps> = (
             <div className="min-w-0">
               <span className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Volume2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>選択中: {getVoicePreset(selectedCharacter).name}</span>
+                <span>
+                  選択中: {isMaleSelected ? '👨 男性声 (低音)' : isFemaleSelected ? '👩 女性声 (高音)' : '🌟 標準音声'}
+                </span>
               </span>
               <p className="text-[10px] text-slate-400 truncate">
                 {speechRate}x速度 / ピッチ{speechPitch}

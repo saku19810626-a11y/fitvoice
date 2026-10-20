@@ -9,6 +9,9 @@ import {
   Hash,
   ArrowRightLeft,
   Volume2,
+  VolumeX,
+  Sliders,
+  Check,
   Clock,
   Layers,
   Gauge,
@@ -17,20 +20,43 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { VoiceSettings, SideType } from '../../types';
-import { audioEngine, getCharacterPhrase, getCountdownPhrase } from '../../utils/audioEngine';
+import {
+  audioEngine,
+  getCharacterPhrase,
+  getCountdownPhrase,
+} from '../../utils/audioEngine';
+import { StorageService } from '../../utils/storage';
 import { TimePickerModal } from '../common/TimePickerModal';
 import { RepsPickerModal } from '../common/RepsPickerModal';
+import { QuickTimerVoiceModal } from './QuickTimerVoiceModal';
 
 interface QuickTimerTabProps {
   voiceSettings: VoiceSettings;
+  onUpdateVoiceSettings?: (settings: VoiceSettings) => void;
   onOpenSmartphoneVoiceGuide?: () => void;
 }
 
 export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   voiceSettings,
+  onUpdateVoiceSettings,
   onOpenSmartphoneVoiceGuide,
 }) => {
   const [subMode, setSubMode] = useState<'time' | 'reps'>('time');
+  const [localVoiceSettings, setLocalVoiceSettings] = useState<VoiceSettings>(voiceSettings);
+  const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
+
+  useEffect(() => {
+    setLocalVoiceSettings(voiceSettings);
+  }, [voiceSettings]);
+
+  const updateVoiceSettings = (patch: Partial<VoiceSettings>) => {
+    const updated = { ...localVoiceSettings, ...patch };
+    setLocalVoiceSettings(updated);
+    if (onUpdateVoiceSettings) {
+      onUpdateVoiceSettings(updated);
+    }
+    StorageService.saveVoiceSettings(updated);
+  };
 
   // --- Time Mode State ---
   const [targetSeconds, setTargetSeconds] = useState(30);
@@ -64,29 +90,29 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   // Keep screen awake & keep audio session alive in background
   useEffect(() => {
     if (isTimerRunning || isAutoPacing) {
-      if (voiceSettings.keepScreenAwake) audioEngine.enableWakeLock();
+      if (localVoiceSettings.keepScreenAwake) audioEngine.enableWakeLock();
       audioEngine.configureAudioSession();
       audioEngine.setConstantVolumeMode(true);
-      if (voiceSettings.bgmMode && voiceSettings.bgmMode !== 'off') {
+      if (localVoiceSettings.bgmMode && localVoiceSettings.bgmMode !== 'off') {
         audioEngine.startBackgroundAudioSession('FITVOICE クイックタイマー', 'クイックトレーニング');
-        audioEngine.startBgm(voiceSettings.bgmMode, voiceSettings.bgmVolume ?? 0.25);
+        audioEngine.startBgm(localVoiceSettings.bgmMode, localVoiceSettings.bgmVolume ?? 0.25);
       } else if (audioEngine.isBgmPlaying()) {
         audioEngine.stopBgm();
       }
     } else {
       audioEngine.releaseWakeLock();
-      if (voiceSettings.bgmMode && voiceSettings.bgmMode !== 'off') {
+      if (localVoiceSettings.bgmMode && localVoiceSettings.bgmMode !== 'off') {
         audioEngine.stopBackgroundAudioSession();
       }
     }
 
     return () => {
       audioEngine.releaseWakeLock();
-      if (voiceSettings.bgmMode && voiceSettings.bgmMode !== 'off') {
+      if (localVoiceSettings.bgmMode && localVoiceSettings.bgmMode !== 'off') {
         audioEngine.stopBackgroundAudioSession();
       }
     };
-  }, [isTimerRunning, isAutoPacing, voiceSettings.keepScreenAwake, voiceSettings.bgmMode, voiceSettings.bgmVolume]);
+  }, [isTimerRunning, isAutoPacing, localVoiceSettings.keepScreenAwake, localVoiceSettings.bgmMode, localVoiceSettings.bgmVolume]);
 
   // ==========================================
   // Time Mode Logic
@@ -95,7 +121,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     // If resuming from pause:
     if (timerPhase !== 'idle' && !isTimerRunning) {
       setIsTimerRunning(true);
-      audioEngine.speak('再開', voiceSettings);
+      audioEngine.speak('再開', localVoiceSettings);
       return;
     }
 
@@ -107,25 +133,25 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
       setTimerPhase('prep');
       setRemainingSeconds(prepSeconds);
       const setNotice = setsCount > 1 ? `第${currentSet}セット` : '';
-      const prepCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'prep', {
+      const prepCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'prep', {
         itemName: 'キープタイマー',
         setNotice,
         detail: `${targetSeconds}秒`,
       });
-      audioEngine.speak(prepCall, voiceSettings, true);
+      audioEngine.speak(prepCall, localVoiceSettings, true);
     } else {
       setTimerPhase('active');
       setRemainingSeconds(targetSeconds);
-      const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'start');
-      audioEngine.speak(startCall, voiceSettings, true);
+      const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
+      audioEngine.speak(startCall, localVoiceSettings, true);
     }
   };
 
   const skipPrep = () => {
     if (timerPhase !== 'prep') return;
-    audioEngine.playCountdownTone(true, voiceSettings.soundVolume);
-    const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'start');
-    audioEngine.speak(startCall, voiceSettings, true);
+    audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume);
+    const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
+    audioEngine.speak(startCall, localVoiceSettings, true);
     setTimerPhase('active');
     setRemainingSeconds(targetSeconds);
     announcedRefs.current.clear();
@@ -133,7 +159,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
   const pauseTimer = () => {
     setIsTimerRunning(false);
-    audioEngine.speak('一時停止', voiceSettings);
+    audioEngine.speak('一時停止', localVoiceSettings);
   };
 
   const resetTimer = (newSec?: number) => {
@@ -160,16 +186,16 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         setRemainingSeconds((prev) => {
           const next = prev - 1;
           if (next <= 3 && next >= 1) {
-            audioEngine.playCountdownTone(false, voiceSettings.soundVolume);
-            if (voiceSettings.announceMilestones) {
-              const countCall = getCountdownPhrase(voiceSettings.voiceCharacter, next);
-              audioEngine.speak(countCall, voiceSettings, true);
+            audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume);
+            if (localVoiceSettings.announceMilestones) {
+              const countCall = getCountdownPhrase(localVoiceSettings.voiceCharacter, next);
+              audioEngine.speak(countCall, localVoiceSettings, true);
             }
           }
           if (next <= 0) {
-            audioEngine.playCountdownTone(true, voiceSettings.soundVolume);
-            const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'start');
-            audioEngine.speak(startCall, voiceSettings, true);
+            audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume);
+            const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
+            audioEngine.speak(startCall, localVoiceSettings, true);
             setTimerPhase('active');
             announcedRefs.current.clear();
             return targetSeconds;
@@ -186,7 +212,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         // If resting between sets
         if (isResting) {
           if (next <= 3 && next >= 1) {
-            audioEngine.playCountdownTone(false, voiceSettings.soundVolume);
+            audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume);
           }
           if (next <= 0) {
             setIsResting(false);
@@ -198,15 +224,15 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             if (prepSeconds > 0) {
               setTimerPhase('prep');
               const setNotice = `第${nextSetNum}セット`;
-              const prepCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'prep', {
+              const prepCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'prep', {
                 itemName: 'キープタイマー',
                 setNotice,
                 detail: `${targetSeconds}秒`,
               });
-              audioEngine.speak(prepCall, voiceSettings, true);
+              audioEngine.speak(prepCall, localVoiceSettings, true);
               return prepSeconds;
             } else {
-              audioEngine.speak(`第 ${nextSetNum} セット、スタート！`, voiceSettings);
+              audioEngine.speak(`第 ${nextSetNum} セット、スタート！`, localVoiceSettings);
               return targetSeconds;
             }
           }
@@ -216,45 +242,45 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         // Halfway
         if (next === Math.floor(targetSeconds / 2) && !announcedRefs.current.has('half')) {
           announcedRefs.current.add('half');
-          if (voiceSettings.announceMilestones) {
-            const halfCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'half');
-            audioEngine.speak(halfCall, voiceSettings, false);
+          if (localVoiceSettings.announceMilestones) {
+            const halfCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'half');
+            audioEngine.speak(halfCall, localVoiceSettings, false);
           }
         }
 
         // 10s left
         if (next === 10 && !announcedRefs.current.has('10s') && targetSeconds > 18) {
           announcedRefs.current.add('10s');
-          if (voiceSettings.announceMilestones) {
-            const tenCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'tenSec');
-            audioEngine.speak(tenCall, voiceSettings, false);
+          if (localVoiceSettings.announceMilestones) {
+            const tenCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'tenSec');
+            audioEngine.speak(tenCall, localVoiceSettings, false);
           }
         }
 
         // 3, 2, 1
         if (next <= 3 && next >= 1) {
-          audioEngine.playCountdownTone(false, voiceSettings.soundVolume);
-          if (voiceSettings.announceMilestones) {
-            const countCall = getCountdownPhrase(voiceSettings.voiceCharacter, next);
-            audioEngine.speak(countCall, voiceSettings, true);
+          audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume);
+          if (localVoiceSettings.announceMilestones) {
+            const countCall = getCountdownPhrase(localVoiceSettings.voiceCharacter, next);
+            audioEngine.speak(countCall, localVoiceSettings, true);
           }
         }
 
         // Finish current side or set
         if (next <= 0) {
-          audioEngine.playCompleteChime(voiceSettings.soundVolume);
+          audioEngine.playCompleteChime(localVoiceSettings.soundVolume);
 
           // Handle 2nd side if sideType is active
           if (sideType !== 'none' && currentSide === 'first') {
             const sideWord = sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
-            const switchCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
-            audioEngine.speak(switchCall, voiceSettings);
+            const switchCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
+            audioEngine.speak(switchCall, localVoiceSettings);
             setCurrentSide('second');
             announcedRefs.current.clear();
 
             setTimeout(() => {
-              const startCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'start');
-              audioEngine.speak(startCall, voiceSettings);
+              const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
+              audioEngine.speak(startCall, localVoiceSettings);
             }, sideSwitchSeconds * 1000);
 
             return targetSeconds;
@@ -266,18 +292,18 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             setIsResting(true);
             announcedRefs.current.clear();
             const targetNotice = `次は第 ${currentSet + 1} セット`;
-            const restCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'rest', {
+            const restCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'rest', {
               targetNotice,
               intervalSec: restSeconds,
             });
-            audioEngine.speak(restCall, voiceSettings);
+            audioEngine.speak(restCall, localVoiceSettings);
             return restSeconds;
           } else {
             // All sets done
             setIsTimerRunning(false);
             setTimerPhase('idle');
-            const completeCall = getCharacterPhrase(voiceSettings.voiceCharacter, 'completed', { routineName: 'クイックタイマー' });
-            audioEngine.speak(completeCall, voiceSettings);
+            const completeCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'completed', { routineName: 'クイックタイマー' });
+            audioEngine.speak(completeCall, localVoiceSettings);
             return 0;
           }
         }
@@ -289,7 +315,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isTimerRunning, timerPhase, isResting, targetSeconds, prepSeconds, sideType, currentSide, currentSet, setsCount, restSeconds, voiceSettings, sideSwitchSeconds]);
+  }, [isTimerRunning, timerPhase, isResting, targetSeconds, prepSeconds, sideType, currentSide, currentSet, setsCount, restSeconds, localVoiceSettings, sideSwitchSeconds]);
 
   // ==========================================
   // Reps Mode Logic
@@ -298,20 +324,20 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     if (isAutoPacing) return;
     const next = currentReps + 1;
     setCurrentReps(next);
-    audioEngine.speakRepCount(next, targetReps, voiceSettings);
+    audioEngine.speakRepCount(next, targetReps, localVoiceSettings);
 
     if (next >= targetReps && targetReps > 0) {
-      audioEngine.playCompleteChime(voiceSettings.soundVolume);
+      audioEngine.playCompleteChime(localVoiceSettings.soundVolume);
     }
   };
 
   const toggleAutoPacer = () => {
     if (!isAutoPacing) {
       setIsAutoPacing(true);
-      audioEngine.speak('自動ペースを開始します', voiceSettings);
+      audioEngine.speak('自動ペースを開始します', localVoiceSettings);
     } else {
       setIsAutoPacing(false);
-      audioEngine.speak('一時停止', voiceSettings);
+      audioEngine.speak('一時停止', localVoiceSettings);
     }
   };
 
@@ -325,10 +351,10 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     pacerRef.current = window.setInterval(() => {
       setCurrentReps((prev) => {
         const next = prev + 1;
-        audioEngine.speakRepCount(next, targetReps, voiceSettings);
+        audioEngine.speakRepCount(next, targetReps, localVoiceSettings);
         if (next >= targetReps && targetReps > 0) {
           setIsAutoPacing(false);
-          audioEngine.playCompleteChime(voiceSettings.soundVolume);
+          audioEngine.playCompleteChime(localVoiceSettings.soundVolume);
         }
         return next;
       });
@@ -337,7 +363,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     return () => {
       if (pacerRef.current) clearInterval(pacerRef.current);
     };
-  }, [isAutoPacing, paceSeconds, targetReps, voiceSettings]);
+  }, [isAutoPacing, paceSeconds, targetReps, localVoiceSettings]);
 
   const formatSecondsText = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -397,6 +423,224 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
           <span>回数読み上げカウンター</span>
         </button>
       </div>
+
+      {/* Quick Timer Voice Settings Card (音声ON/OFF ＆ 声の選択) */}
+      {(() => {
+        const isVoiceOn = localVoiceSettings.enabled !== false;
+        const isMale =
+          (localVoiceSettings.speechPitch && localVoiceSettings.speechPitch <= 0.8) ||
+          localVoiceSettings.voiceCharacter === 'strict' ||
+          localVoiceSettings.voiceCharacter === 'energetic' ||
+          (localVoiceSettings.voiceURI && localVoiceSettings.voiceURI.toLowerCase().includes('otoya'));
+
+        const isFemale =
+          !isMale &&
+          ((localVoiceSettings.speechPitch && localVoiceSettings.speechPitch >= 1.08) ||
+            (localVoiceSettings.voiceURI &&
+              (localVoiceSettings.voiceURI.toLowerCase().includes('kyoko') ||
+                localVoiceSettings.voiceURI.toLowerCase().includes('female'))));
+
+        const isStandard = !isMale && !isFemale;
+
+        const currentVoiceLabel = isMale
+          ? '👨 男性声 (低音)'
+          : isFemale
+          ? '👩 女性声 (クリア)'
+          : '🌟 標準音声';
+
+        const handleSetTone = (tone: 'standard' | 'male' | 'female') => {
+          if (tone === 'male') {
+            const maleVoice = audioEngine.findMaleJapaneseVoice();
+            const patch: Partial<VoiceSettings> = {
+              speechPitch: 0.70,
+              speechRate: 1.05,
+              voiceCharacter: 'strict',
+              voiceURI: maleVoice ? maleVoice.voiceURI : '',
+              enabled: true,
+            };
+            updateVoiceSettings(patch);
+            audioEngine.speak('男性の低音ボイスに設定しました', { ...localVoiceSettings, ...patch, enabled: true });
+          } else if (tone === 'female') {
+            const femaleVoice = audioEngine.findFemaleJapaneseVoice();
+            const patch: Partial<VoiceSettings> = {
+              speechPitch: 1.10,
+              speechRate: 1.05,
+              voiceCharacter: 'natural',
+              voiceURI: femaleVoice ? femaleVoice.voiceURI : '',
+              enabled: true,
+            };
+            updateVoiceSettings(patch);
+            audioEngine.speak('女性のクリアボイスに設定しました', { ...localVoiceSettings, ...patch, enabled: true });
+          } else {
+            const patch: Partial<VoiceSettings> = {
+              speechPitch: 1.0,
+              speechRate: 1.05,
+              voiceCharacter: 'natural',
+              voiceURI: '',
+              enabled: true,
+            };
+            updateVoiceSettings(patch);
+            audioEngine.speak('標準音声に設定しました', { ...localVoiceSettings, ...patch, enabled: true });
+          }
+        };
+
+        return (
+          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 rounded-3xl border border-slate-800 p-3.5 sm:p-4 space-y-3 shadow-md">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !isVoiceOn;
+                    updateVoiceSettings({ enabled: next });
+                    if (next) {
+                      audioEngine.speak('音声読み上げをオンにしました', { ...localVoiceSettings, enabled: true });
+                    }
+                  }}
+                  className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 transition-all border active:scale-95 ${
+                    isVoiceOn
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-sm'
+                      : 'bg-slate-800 text-slate-500 border-slate-700'
+                  }`}
+                  title={isVoiceOn ? '音声をオフにする' : '音声をオンにする'}
+                >
+                  {isVoiceOn ? (
+                    <Volume2 className="w-4 h-4 stroke-[2.5]" />
+                  ) : (
+                    <VolumeX className="w-4 h-4" />
+                  )}
+                </button>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs font-bold text-white">単発タイマー音声</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !isVoiceOn;
+                        updateVoiceSettings({ enabled: next });
+                        if (next) {
+                          audioEngine.speak('音声読み上げをオンにしました', { ...localVoiceSettings, enabled: true });
+                        }
+                      }}
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors ${
+                        isVoiceOn
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                          : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      {isVoiceOn ? '読み上げ ON' : '消音 OFF'}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                    {isVoiceOn ? (
+                      <>
+                        声: <span className="text-cyan-300 font-bold">{currentVoiceLabel}</span>
+                      </>
+                    ) : (
+                      '音声カウント・合図は消音です'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              {/* Action buttons: ON/OFF toggle and Voice Change button */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !isVoiceOn;
+                    updateVoiceSettings({ enabled: next });
+                    if (next) {
+                      audioEngine.speak('音声読み上げをオンにしました', { ...localVoiceSettings, enabled: true });
+                    }
+                  }}
+                  className={`h-8 px-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 border active:scale-95 ${
+                    isVoiceOn
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm'
+                      : 'bg-slate-800 hover:bg-slate-750 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  {isVoiceOn ? (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>ON</span>
+                    </>
+                  ) : (
+                    <>
+                      <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+                      <span>OFF</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsVoiceModalOpen(true)}
+                  className="h-8 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm"
+                  title="音声を変更する"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>声の変更</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Quick 1-tap voice tones (displayed when voice is on) */}
+            {isVoiceOn && (
+              <div className="pt-2 border-t border-slate-800/80 flex items-center gap-1.5">
+                <span className="text-[10px] text-slate-400 font-semibold shrink-0">声の選択:</span>
+                <button
+                  type="button"
+                  onClick={() => handleSetTone('standard')}
+                  className={`h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0 transition-all border flex items-center gap-1 active:scale-95 ${
+                    isStandard
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-sm'
+                      : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
+                  }`}
+                >
+                  {isStandard && <Check className="w-3 h-3 stroke-[3]" />}
+                  <span>🌟 標準</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSetTone('male')}
+                  className={`h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0 transition-all border flex items-center gap-1 active:scale-95 ${
+                    isMale
+                      ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 shadow-sm'
+                      : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
+                  }`}
+                >
+                  {isMale && <Check className="w-3 h-3 stroke-[3]" />}
+                  <span>👨 男性声</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSetTone('female')}
+                  className={`h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0 transition-all border flex items-center gap-1 active:scale-95 ${
+                    isFemale
+                      ? 'bg-pink-500/20 text-pink-300 border-pink-500/40 shadow-sm'
+                      : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
+                  }`}
+                >
+                  {isFemale && <Check className="w-3 h-3 stroke-[3]" />}
+                  <span>👩 女性声</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsVoiceModalOpen(true)}
+                  className="h-7 px-2 rounded-lg text-[10px] font-bold text-slate-400 hover:text-cyan-300 bg-slate-950/60 border border-slate-800 hover:border-slate-750 flex items-center gap-0.5 ml-auto"
+                >
+                  <span>詳細...</span>
+                  <ChevronRight className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ========================================================
           SUB-MODE 1: TIME KEEP
@@ -859,6 +1103,14 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         title="トレーニング"
         onClose={() => setRepsPickerOpen(false)}
         onSelect={(reps) => setTargetReps(reps)}
+      />
+
+      {/* Quick Timer Voice Settings Modal (音声変更 & 音声ON/OFF) */}
+      <QuickTimerVoiceModal
+        isOpen={isVoiceModalOpen}
+        onClose={() => setIsVoiceModalOpen(false)}
+        settings={localVoiceSettings}
+        onUpdateSettings={updateVoiceSettings}
       />
     </div>
   );

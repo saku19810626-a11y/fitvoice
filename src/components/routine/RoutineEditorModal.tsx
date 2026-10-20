@@ -33,7 +33,6 @@ import { TimePickerModal } from '../common/TimePickerModal';
 import { RepsPickerModal } from '../common/RepsPickerModal';
 import {
   audioEngine,
-  VOICE_CHARACTER_PRESETS,
   getVoicePreset,
 } from '../../utils/audioEngine';
 
@@ -279,6 +278,50 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
   const handleRepsPickerSelect = (reps: number) => {
     if (repsPickerIndex === null) return;
     updateItem(repsPickerIndex, { targetReps: reps });
+  };
+
+  const isMaleSelected =
+    (speechPitch && speechPitch <= 0.8) ||
+    voiceCharacter === 'strict' ||
+    voiceCharacter === 'energetic' ||
+    (voiceURI && voiceURI.toLowerCase().includes('otoya'));
+
+  const isFemaleSelected =
+    !isMaleSelected &&
+    ((speechPitch && speechPitch >= 1.08) ||
+      (voiceURI &&
+        (voiceURI.toLowerCase().includes('kyoko') ||
+          voiceURI.toLowerCase().includes('female'))));
+
+  const isStandardSelected = !isMaleSelected && !isFemaleSelected;
+
+  const handleSelectStandard = () => {
+    setVoiceCharacter('natural');
+    setVoiceURI('');
+    setSpeechPitch(1.0);
+    setSpeechRate(1.05);
+    setUseCustomVoice(true);
+    handleTestRoutineVoice('natural', 1.05, 1.0);
+  };
+
+  const handleSelectMale = () => {
+    const maleVoice = audioEngine.findMaleJapaneseVoice(availableVoices);
+    setVoiceCharacter('strict');
+    setVoiceURI(maleVoice ? maleVoice.voiceURI : '');
+    setSpeechPitch(0.70);
+    setSpeechRate(1.05);
+    setUseCustomVoice(true);
+    handleTestRoutineVoice('strict', 1.05, 0.70);
+  };
+
+  const handleSelectFemale = () => {
+    const femaleVoice = audioEngine.findFemaleJapaneseVoice(availableVoices);
+    setVoiceCharacter('natural');
+    setVoiceURI(femaleVoice ? femaleVoice.voiceURI : '');
+    setSpeechPitch(1.10);
+    setSpeechRate(1.05);
+    setUseCustomVoice(true);
+    handleTestRoutineVoice('natural', 1.05, 1.10);
   };
 
   const handleApplyVoicePreset = (presetId: string) => {
@@ -629,53 +672,69 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                   </button>
                 </div>
 
-                {/* 9 Character Presets */}
+                {/* Simple 3 Voice Tones */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-300 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-amber-400" />
-                    <span>トレーナー声質（タップで選択＆即試聴）:</span>
+                    <Sparkles className="w-3 h-3 text-cyan-400" />
+                    <span>声の種類（トーン）:</span>
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {VOICE_CHARACTER_PRESETS.map((preset) => {
-                      const isSelected = useCustomVoice && voiceCharacter === preset.id;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => handleApplyVoicePreset(preset.id)}
-                          className={`p-2 rounded-xl text-left border transition-all ${
-                            isSelected
-                              ? 'bg-emerald-500/20 border-emerald-500 shadow-sm shadow-emerald-500/20'
-                              : 'bg-slate-900/70 border-slate-800 hover:border-slate-750 text-slate-300'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1 mb-0.5">
-                            <span className="text-xs font-bold text-white truncate">
-                              {preset.name}
-                            </span>
-                            {isSelected && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                            )}
-                          </div>
-                          <span
-                            className={`text-[8px] px-1 py-0.2 rounded font-semibold inline-block mb-1 ${
-                              isSelected
-                                ? 'bg-emerald-400 text-slate-950 font-bold'
-                                : 'bg-slate-800 text-slate-400'
-                            }`}
-                          >
-                            {preset.badge}
-                          </span>
-                          <p className="text-[9px] text-slate-400 line-clamp-1 leading-tight">
-                            {preset.description}
-                          </p>
-                          <div className="mt-1 flex items-center justify-between text-[8px] text-slate-400 font-mono">
-                            <span>{preset.speechRate}x</span>
-                            <span>ピッチ{preset.speechPitch}</span>
-                          </div>
-                        </button>
-                      );
-                    })}
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSelectStandard}
+                      className={`p-2.5 rounded-xl text-center border transition-all active:scale-[0.98] ${
+                        useCustomVoice && isStandardSelected
+                          ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
+                          : 'bg-slate-900/70 border-slate-800 hover:border-slate-750 text-slate-300'
+                      }`}
+                    >
+                      <div className="text-sm mb-0.5">🌟</div>
+                      <div className="text-xs font-bold text-white">標準音声</div>
+                      <div className="text-[9px] text-slate-400 mt-0.5">クリア・標準</div>
+                      {useCustomVoice && isStandardSelected && (
+                        <div className="mt-1 flex justify-center">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        </div>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSelectMale}
+                      className={`p-2.5 rounded-xl text-center border transition-all active:scale-[0.98] ${
+                        useCustomVoice && isMaleSelected
+                          ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-sm ring-1 ring-cyan-500/40'
+                          : 'bg-slate-900/70 border-slate-800 hover:border-slate-750 text-slate-300'
+                      }`}
+                    >
+                      <div className="text-sm mb-0.5">👨</div>
+                      <div className="text-xs font-bold text-white">男性声</div>
+                      <div className="text-[9px] text-slate-400 mt-0.5">低音・力強い</div>
+                      {useCustomVoice && isMaleSelected && (
+                        <div className="mt-1 flex justify-center">
+                          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                        </div>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSelectFemale}
+                      className={`p-2.5 rounded-xl text-center border transition-all active:scale-[0.98] ${
+                        useCustomVoice && isFemaleSelected
+                          ? 'bg-pink-500/20 border-pink-500 text-white shadow-sm ring-1 ring-pink-500/40'
+                          : 'bg-slate-900/70 border-slate-800 hover:border-slate-750 text-slate-300'
+                      }`}
+                    >
+                      <div className="text-sm mb-0.5">👩</div>
+                      <div className="text-xs font-bold text-white">女性声</div>
+                      <div className="text-[9px] text-slate-400 mt-0.5">高音・明るい</div>
+                      {useCustomVoice && isFemaleSelected && (
+                        <div className="mt-1 flex justify-center">
+                          <span className="w-1.5 h-1.5 rounded-full bg-pink-400" />
+                        </div>
+                      )}
+                    </button>
                   </div>
                 </div>
 
