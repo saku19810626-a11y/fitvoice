@@ -1114,11 +1114,57 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       </div>
 
+      {/* App Version & Force Cache Refresh */}
+      <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/40 rounded-3xl border border-slate-800 p-6 space-y-4 shadow-xl">
+        <div className="flex items-start justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-white">アプリバージョン</span>
+              <span className="text-[10px] bg-emerald-500/20 text-emerald-400 font-mono font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
+                v3.2.0 (完全一定音量対応版)
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              GitHubやVercelでデプロイした後にスマートフォンで旧画面や旧メニューが表示される場合、スマホのブラウザやPWAキャッシュが古いデータを保持していることが原因です。
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              if (typeof window !== 'undefined') {
+                if ('serviceWorker' in navigator) {
+                  const registrations = await navigator.serviceWorker.getRegistrations();
+                  for (const reg of registrations) {
+                    await reg.unregister();
+                  }
+                }
+                if ('caches' in window) {
+                  const keys = await caches.keys();
+                  for (const key of keys) {
+                    await caches.delete(key);
+                  }
+                }
+                window.location.reload();
+              }
+            } catch {
+              window.location.reload();
+            }
+          }}
+          className="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md"
+        >
+          <RefreshCw className="w-4 h-4 text-emerald-400" />
+          <span>最新版に強制アップデート（キャッシュ削除・再読み込み）</span>
+        </button>
+      </div>
+
       {/* Reset Data */}
       <div className="bg-slate-900 rounded-3xl border border-slate-800 p-6 space-y-3">
         <h3 className="text-sm font-bold text-white">初期データへのリセット</h3>
         <p className="text-xs text-slate-400 leading-relaxed">
-          メニュー内容をサンプルの初期状態（体幹強化・おやすみストレッチ）に戻します。
+          メニュー内容と音声設定を最新の規定状態（動的ストレッチ・静的ストレッチ・音楽優先モード）に戻します。
         </p>
 
         <button
@@ -1127,7 +1173,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className="text-xs text-red-400 hover:text-red-300 flex items-center gap-1.5 font-semibold py-1 active:scale-95 transition-transform"
         >
           <RotateCcw className="w-4 h-4" />
-          <span>初期サンプルメニューに戻す</span>
+          <span>最新の規定メニューと設定にリセット</span>
         </button>
       </div>
 

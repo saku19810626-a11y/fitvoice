@@ -9,7 +9,7 @@ import { SettingsTab } from './components/settings/SettingsTab';
 import { SharePhoneModal } from './components/common/SharePhoneModal';
 import { SmartphoneVoiceGuideModal } from './components/common/SmartphoneVoiceGuideModal';
 import { CustomRoutine, VoiceSettings, RoutineVoiceOverride } from './types';
-import { StorageService, DEFAULT_ROUTINES } from './utils/storage';
+import { StorageService, DEFAULT_ROUTINES, DEFAULT_VOICE_SETTINGS } from './utils/storage';
 import { CloudSyncService, getOrCreateSyncKey, setCustomSyncKey } from './utils/firebaseSync';
 import { audioEngine, getVoicePreset } from './utils/audioEngine';
 
@@ -240,7 +240,9 @@ export default function App() {
     setRoutines(DEFAULT_ROUTINES);
     StorageService.saveRoutines(DEFAULT_ROUTINES);
     CloudSyncService.uploadAllRoutines(syncKey, DEFAULT_ROUTINES);
-    setToastMessage('初期データにリセットしました');
+    setVoiceSettings(DEFAULT_VOICE_SETTINGS);
+    StorageService.saveVoiceSettings(DEFAULT_VOICE_SETTINGS);
+    setToastMessage('メニューと音声設定を最新の初期状態にリセットしました');
     setTimeout(() => setToastMessage(null), 3000);
   };
 
