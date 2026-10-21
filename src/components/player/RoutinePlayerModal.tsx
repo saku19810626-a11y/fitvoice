@@ -74,6 +74,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   const isCompletingRef = useRef<boolean>(false);
   const skipNextRef = useRef<() => void>(() => {});
   const skipPrevRef = useRef<() => void>(() => {});
+  const isAnnouncingPrepRef = useRef<boolean>(false);
+  const hasAnnouncedInRestRef = useRef<boolean>(false);
 
   const handleToggleBgm = (mode: BgmMode) => {
     setLiveBgmMode(mode);
@@ -99,6 +101,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
 
     audioEngine.configureAudioSession();
     audioEngine.unlockAudio();
+    audioEngine.ensureAmbientCarrier();
 
     if (effectiveVoiceSettings.keepScreenAwake) {
       audioEngine.enableWakeLock();
@@ -125,6 +128,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     }
 
     isCompletingRef.current = false;
+    hasAnnouncedInRestRef.current = false;
     setCurrentIndex(0);
     setCurrentSet(1);
     startItem(0, 1, routine.items[0]);
@@ -164,15 +168,6 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     setCurrentSide(initialSide);
     setPhase('prep');
 
-    // Use configurable preparation countdown (default 5s) so speech finishes well before start
-    const prepSec = effectiveVoiceSettings.prepCountdownSeconds ?? 5;
-    setRemainingSeconds(prepSec);
-    setCurrentReps(0);
-    setIsPaused(false);
-    announcedRefs.current.clear();
-    audioEngine.configureAudioSession();
-    audioEngine.setConstantVolumeMode(true);
-
     const totalSets = item.sets || 1;
     const setNotice = totalSets > 1 ? `第${setNum}セット` : '';
     const detail =
@@ -180,12 +175,36 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
         ? `${item.durationSeconds}秒`
         : `${item.targetReps}回`;
 
-    const prepPhrase = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'prep', {
-      itemName: item.name,
-      setNotice,
-      detail,
+    // If already announced during rest, keep prep prompt concise so countdown begins cleanly
+    const isAlreadyAnnounced = hasAnnouncedInRestRef.current;
+    hasAnnouncedInRestRef.current = false;
+
+    const prepPhrase = isAlreadyAnnounced
+      ? `「${item.name}」、構えて`
+      : getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'prep', {
+          itemName: item.name,
+          setNotice,
+          detail,
+        });
+
+    // Ensure prep duration allows voice guidance to finish with comfortable margin BEFORE 3, 2, 1 begins
+    const prepConfigSec = effectiveVoiceSettings.prepCountdownSeconds ?? 5;
+    const speechSec = audioEngine.estimateSpeechDurationSeconds(prepPhrase, effectiveVoiceSettings);
+    const minNeededSec = Math.ceil(speechSec) + 3;
+    const effectivePrepSec = Math.max(prepConfigSec, minNeededSec);
+
+    setRemainingSeconds(effectivePrepSec);
+    setCurrentReps(0);
+    setIsPaused(false);
+    announcedRefs.current.clear();
+    audioEngine.configureAudioSession();
+    audioEngine.ensureAmbientCarrier();
+    audioEngine.setConstantVolumeMode(true);
+
+    isAnnouncingPrepRef.current = true;
+    audioEngine.speak(prepPhrase, effectiveVoiceSettings, true, () => {
+      isAnnouncingPrepRef.current = false;
     });
-    audioEngine.speak(prepPhrase, effectiveVoiceSettings, true);
   };
 
   // Main Timer / Pacer Loop
@@ -199,8 +218,15 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       // 1. Preparation Phase (3, 2, 1)
       if (phase === 'prep') {
         setRemainingSeconds((prev) => {
+          // If exercise guidance is still speaking, hold countdown at 4s so voice finishes cleanly
+          if (prev <= 4 && isAnnouncingPrepRef.current) {
+            return 4;
+          }
+
           if (prev <= 1) {
-            audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume);
+            if (effectiveVoiceSettings.soundEffects !== false) {
+              audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume, 0);
+            }
             const startCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'start');
             audioEngine.speak(startCall, effectiveVoiceSettings, true);
 
@@ -214,11 +240,15 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             }
           }
 
-          audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
           const nextCount = prev - 1;
-          if (nextCount <= 3 && nextCount >= 1 && effectiveVoiceSettings.announceMilestones) {
-            const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, nextCount);
-            audioEngine.speak(countCall, effectiveVoiceSettings, true);
+          if (nextCount <= 3 && nextCount >= 1) {
+            if (effectiveVoiceSettings.soundEffects !== false) {
+              audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume, nextCount);
+            }
+            if (effectiveVoiceSettings.announceMilestones && effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+              const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, nextCount);
+              audioEngine.speak(countCall, effectiveVoiceSettings, true);
+            }
           }
           return nextCount;
         });
@@ -248,10 +278,12 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             }
           }
 
-          // 3, 2, 1 countdown (interrupt: true so countdown speaks without being blocked)
+          // 3, 2, 1 countdown (stepped harmonic cues guarantee zero ducking of background music)
           if (next <= 3 && next >= 1) {
-            audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
-            if (effectiveVoiceSettings.announceMilestones) {
+            if (effectiveVoiceSettings.soundEffects !== false) {
+              audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume, next);
+            }
+            if (effectiveVoiceSettings.announceMilestones && effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
               const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, next);
               audioEngine.speak(countCall, effectiveVoiceSettings, true);
             }
@@ -259,7 +291,9 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
 
           // Side 1 completed -> Check if there is side 2
           if (next <= 0) {
-            audioEngine.playCompleteChime(effectiveVoiceSettings.soundVolume);
+            if (effectiveVoiceSettings.soundEffects !== false) {
+              audioEngine.playCompleteChime(effectiveVoiceSettings.soundVolume);
+            }
 
             if (currentItem.sideType !== 'none' && currentSide === 'first') {
               setCurrentSide('second');
@@ -290,7 +324,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       else if (phase === 'side_switch') {
         setRemainingSeconds((prev) => {
           if (prev <= 1) {
-            audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume);
+            audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume, 0);
             const call = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'start');
             audioEngine.speak(call, effectiveVoiceSettings, true);
             setPhase('active');
@@ -301,8 +335,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
               return 0;
             }
           }
-          audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
-          return prev - 1;
+          const nextCount = prev - 1;
+          if (nextCount <= 3 && nextCount >= 1) {
+            audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume, nextCount);
+          }
+          return nextCount;
         });
       }
 
@@ -338,8 +375,10 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             }
           }
 
-          if (next <= 3 && next >= 1) {
-            audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume);
+          // Only play countdown tones in rest if preparation countdown is disabled (0)
+          const prepSec = effectiveVoiceSettings.prepCountdownSeconds ?? 5;
+          if (prepSec === 0 && next <= 3 && next >= 1) {
+            audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume, next);
           }
 
           if (next <= 0) {
@@ -452,6 +491,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       audioEngine.setConstantVolumeMode(true);
 
       if (hasMoreSets) {
+        hasAnnouncedInRestRef.current = true;
         const targetNotice = `第${currentSet + 1}セット準備`;
         const restCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'rest', {
           targetNotice,
@@ -459,6 +499,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
         });
         audioEngine.speak(restCall, effectiveVoiceSettings, true);
       } else if (hasMoreItems && routine) {
+        hasAnnouncedInRestRef.current = true;
         const nextItem = routine.items[nextIdx];
         const nextSets = nextItem.sets || 1;
         const nextSetNotice = nextSets > 1 ? '第1セット' : '';

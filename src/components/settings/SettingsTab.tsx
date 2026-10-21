@@ -26,6 +26,8 @@ import {
   Headphones,
   Music,
   Radio,
+  Pause,
+  Info,
 } from 'lucide-react';
 import { VoiceSettings, PhraseStyle, CustomRoutine, BgmMode } from '../../types';
 import {
@@ -190,6 +192,27 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const displayedVoices = showAllVoices ? voices : japaneseVoices;
   const [isPlayingDuckingTest, setIsPlayingDuckingTest] = useState(false);
   const [duckingTestResult, setDuckingTestResult] = useState<string | null>(null);
+  const [isPlayingLiveBgm, setIsPlayingLiveBgm] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (isPlayingLiveBgm) {
+        audioEngine.stopBgm();
+      }
+    };
+  }, [isPlayingLiveBgm]);
+
+  const handleToggleLiveBgmPreview = () => {
+    if (isPlayingLiveBgm) {
+      audioEngine.stopBgm();
+      setIsPlayingLiveBgm(false);
+    } else {
+      audioEngine.unlockAudio();
+      const targetVol = settings.bgmVolume ?? 0.25;
+      audioEngine.startBgm('rhythmic', targetVol);
+      setIsPlayingLiveBgm(true);
+    }
+  };
 
   const update = (patch: Partial<VoiceSettings>) => {
     const updated = { ...settings, ...patch };
@@ -727,104 +750,24 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-                  <span>バックグラウンド音楽再生 ＆ 音量設定</span>
+                  <span>バックグラウンド音楽再生 ＆ BGM設定</span>
                   <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
-                    一定音量維持
+                    常時一定音量
                   </span>
                 </h3>
               </div>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed pt-1">
-              種目間や読み上げ間隔によって音楽が大きくなったり小さくなったりするのを防ぎ、FITVOICE起動中はずっと一定の音量で快適に流れます。
+              トレーニング中に流す音楽の設定です。スマホでお好みの外部音楽（Spotify等）を流すか、アプリ内蔵のワークアウトBGMを自動再生するかを選択できます。
             </p>
           </div>
         </div>
 
         <div className="bg-slate-950/80 rounded-2xl p-4 border border-slate-800 space-y-3.5 text-xs">
-          {/* Constant Volume vs Dynamic Ducking Selection */}
-          <div className="space-y-2 pb-3 border-b border-slate-800">
-            <div className="flex items-center justify-between">
-              <div className="font-bold text-white flex items-center gap-1.5 text-xs">
-                <Volume2 className="w-4 h-4 text-emerald-400" />
-                <span>音楽音量の再生モード</span>
-              </div>
-              <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                {settings.bgmConstantVolume !== false ? '一定音量（推奨）' : '音量自動減衰'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  update({ bgmConstantVolume: true });
-                  audioEngine.setConstantVolumeMode(true);
-                }}
-                className={`p-3 rounded-2xl text-left transition-all border ${
-                  settings.bgmConstantVolume !== false
-                    ? 'bg-emerald-500/15 border-emerald-500/50 text-white shadow-sm'
-                    : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-bold text-xs flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    <span>一定音量モード（推奨）</span>
-                  </span>
-                  <span className="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded font-bold">
-                    変動なし
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-300 leading-relaxed">
-                  種目間やカウント時も音量が急に変化せず、一定の音量でスムーズに音楽が流れ続けます。
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  update({ bgmConstantVolume: false, musicDuckingEnabled: true });
-                  audioEngine.setConstantVolumeMode(false);
-                }}
-                className={`p-3 rounded-2xl text-left transition-all border ${
-                  settings.bgmConstantVolume === false
-                    ? 'bg-indigo-500/15 border-indigo-500/50 text-white shadow-sm'
-                    : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-bold text-xs flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-indigo-400" />
-                    <span>自動ダッキングモード</span>
-                  </span>
-                  <span className="text-[9px] bg-indigo-500/20 text-indigo-300 px-1.5 py-0.2 rounded font-bold">
-                    一時減衰
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-300 leading-relaxed">
-                  ガイダンス読み上げの瞬間だけ音楽を自動的に小さくし、終了後に戻します。
-                </p>
-              </button>
-            </div>
-          </div>
-
-          {/* External Music Simultaneous Playback */}
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div>
-              <div className="font-bold text-white flex items-center gap-1.5 text-xs">
-                <Radio className="w-4 h-4 text-indigo-400" />
-                <span>外部音楽（Spotify / Apple Music等）との同時再生</span>
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                音楽アプリやロック画面（スリープ）に切り替えてもタイマーと音声を維持
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={settings.musicDuckingEnabled !== false}
-              onChange={(e) => update({ musicDuckingEnabled: e.target.checked })}
-              className="w-5 h-5 rounded accent-indigo-500 cursor-pointer shrink-0"
-            />
+          {/* Steady Volume Guarantee Notice */}
+          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>一定音量維持：種目開始前の準備時間やタイマーの無音時も、音楽が大きくなったり小さくなったりしません。</span>
           </div>
 
           {/* Built-in Workout BGM Selector (Simple ON / OFF) */}
@@ -843,7 +786,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 type="button"
                 onClick={() => {
                   const isCurrentlyOn = settings.bgmMode && settings.bgmMode !== 'off';
-                  update({ bgmMode: isCurrentlyOn ? 'off' : 'rhythmic' });
+                  if (isCurrentlyOn) {
+                    update({ bgmMode: 'off', bgmConstantVolume: true });
+                    audioEngine.stopBgm();
+                    setIsPlayingLiveBgm(false);
+                  } else {
+                    update({ bgmMode: 'rhythmic', bgmConstantVolume: true });
+                    audioEngine.unlockAudio();
+                    audioEngine.startBgm('rhythmic', settings.bgmVolume ?? 0.25);
+                    setIsPlayingLiveBgm(true);
+                  }
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                   settings.bgmMode && settings.bgmMode !== 'off'
@@ -851,7 +803,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     : 'bg-slate-800 text-slate-400'
                 }`}
               >
-                {settings.bgmMode && settings.bgmMode !== 'off' ? 'BGM ON' : 'BGM OFF'}
+                {settings.bgmMode && settings.bgmMode !== 'off' ? 'BGM ON (再生中)' : 'BGM OFF (消音)'}
               </button>
             </div>
 
@@ -859,7 +811,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => update({ bgmMode: 'off' })}
+                onClick={() => {
+                  update({ bgmMode: 'off', bgmConstantVolume: true });
+                  audioEngine.stopBgm();
+                  setIsPlayingLiveBgm(false);
+                }}
                 className={`p-3 rounded-2xl text-left border transition-all active:scale-[0.98] ${
                   (settings.bgmMode || 'off') === 'off'
                     ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
@@ -878,13 +834,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   )}
                 </div>
                 <p className="text-[10px] text-slate-400 leading-tight">
-                  SpotifyやApple Music等の外部音楽を停止させず優先
+                  【外部音楽優先】SpotifyやApple Musicを100%一定音量でそのまま再生（内蔵BGMは停止）
                 </p>
               </button>
 
               <button
                 type="button"
-                onClick={() => update({ bgmMode: 'rhythmic' })}
+                onClick={() => {
+                  update({ bgmMode: 'rhythmic', bgmConstantVolume: true });
+                  audioEngine.unlockAudio();
+                  audioEngine.startBgm('rhythmic', settings.bgmVolume ?? 0.25);
+                  setIsPlayingLiveBgm(true);
+                }}
                 className={`p-3 rounded-2xl text-left border transition-all active:scale-[0.98] ${
                   settings.bgmMode && settings.bgmMode !== 'off'
                     ? 'bg-indigo-500/20 border-indigo-500 text-white shadow-sm ring-1 ring-indigo-500/40'
@@ -898,43 +859,85 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   </span>
                   {settings.bgmMode && settings.bgmMode !== 'off' && (
                     <span className="text-[9px] bg-indigo-500/30 text-indigo-300 font-bold px-1.5 py-0.5 rounded-md">
-                      選択中
+                      {isPlayingLiveBgm ? '♫ 再生中' : '選択中'}
                     </span>
                   )}
                 </div>
                 <p className="text-[10px] text-slate-400 leading-tight">
-                  アプリ内蔵のワークアウト音楽を一定音量で自動再生
+                  【内蔵BGM自動再生】音楽アプリ不要！タイマーやルーティン開始時に一定音量BGMを自動再生
                 </p>
               </button>
             </div>
 
-            {(settings.bgmMode || 'off') === 'off' && (
-              <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>外部音楽優先モード：SpotifyやApple Music等の再生を停止させず、タイマーや音声カウントのみを重ねて流します。</span>
+            {/* BGM Volume Slider & Instant Preview (if ON) */}
+            {settings.bgmMode && settings.bgmMode !== 'off' && (
+              <div className="space-y-3 pt-2 border-t border-slate-800">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>内蔵BGM音量（一定維持）</span>
+                    <span className="font-mono font-bold text-indigo-300">
+                      {Math.round((settings.bgmVolume ?? 0.25) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.05"
+                    max="0.5"
+                    step="0.05"
+                    value={settings.bgmVolume ?? 0.25}
+                    onChange={(e) => update({ bgmVolume: parseFloat(e.target.value) })}
+                    className="w-full accent-indigo-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+                  />
+                </div>
+
+                {/* Live Preview Button */}
+                <button
+                  type="button"
+                  onClick={handleToggleLiveBgmPreview}
+                  className={`w-full py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${
+                    isPlayingLiveBgm
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm'
+                      : 'bg-indigo-950/70 hover:bg-indigo-900/70 text-indigo-200 border-indigo-500/40'
+                  }`}
+                >
+                  {isPlayingLiveBgm ? (
+                    <>
+                      <Pause className="w-3.5 h-3.5 text-amber-400" />
+                      <span>⏹ 内蔵BGMの試聴を停止</span>
+                      <span className="flex items-center gap-0.5 ml-1">
+                        <span className="w-1 h-3 bg-amber-400 rounded-full animate-bounce" />
+                        <span className="w-1 h-4 bg-amber-400 rounded-full animate-bounce [animation-delay:0.15s]" />
+                        <span className="w-1 h-2 bg-amber-400 rounded-full animate-bounce [animation-delay:0.3s]" />
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3.5 h-3.5 text-indigo-400 fill-indigo-400" />
+                      <span>▶ 内蔵BGMの音を今すぐ試聴（音量確認）</span>
+                    </>
+                  )}
+                </button>
               </div>
             )}
 
-            {/* BGM Volume Slider (if not off) */}
-            {settings.bgmMode && settings.bgmMode !== 'off' && (
-              <div className="space-y-1 pt-1.5">
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>内蔵BGM音量（一定維持）</span>
-                  <span className="font-mono font-bold text-indigo-300">
-                    {Math.round((settings.bgmVolume ?? 0.25) * 100)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0.05"
-                  max="0.5"
-                  step="0.05"
-                  value={settings.bgmVolume ?? 0.25}
-                  onChange={(e) => update({ bgmVolume: parseFloat(e.target.value) })}
-                  className="w-full accent-indigo-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
-                />
+            {/* Clear Explanation Callout Box */}
+            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300 space-y-1.5 leading-relaxed">
+              <div className="font-bold text-white flex items-center gap-1.5">
+                <Info className="w-3.5 h-3.5 text-indigo-400" />
+                <span>BGMオン／オフの機能と動作について</span>
               </div>
-            )}
+              <ul className="space-y-1 text-slate-400 text-[10.5px] pl-3 list-disc">
+                <li>
+                  <strong className="text-slate-200">BGM オフ（おすすめ）:</strong> スマホでSpotifyやApple Music等の音楽を流しながら筋トレしたい方向け。内蔵音楽を消音し、外部音楽が一切ダッキングせず一定音量でスムーズに流れます。
+                </li>
+                <li>
+                  <strong className="text-slate-200">BGM オン:</strong> 音楽アプリを使わずに、<strong className="text-indigo-300">「タイマーやルーティンのトレーニングを開始した時」</strong>にアプリ内蔵のBGMを自動で流したい方向けの機能です。
+                </li>
+                <li>
+                  ※内蔵BGMはトレーニング実行中に自動再生される仕様のため、設定画面内ですぐに音を確認したい場合は上の「試聴ボタン」をご利用ください。
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
 
@@ -949,7 +952,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <span>
             {isPlayingDuckingTest
               ? '一定音量での音楽再生テスト実行中...'
-              : '🎧 バックグラウンド音楽再生の試聴テスト'}
+              : '🎧 バックグラウンド音楽再生の試聴テスト（3, 2, 1カウントと同時確認）'}
           </span>
         </button>
 

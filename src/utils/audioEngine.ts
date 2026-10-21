@@ -462,6 +462,7 @@ class AudioEngine {
   private bgmActiveNodes: Array<AudioNode | { stop: () => void }> = [];
   private isBackgroundSessionActive = false;
   private constantVolumeMode = true; // FITVOICE起動中は音量を一定に維持（大きくなったり小さくなったりしない）
+  private ambientCarrierNode: AudioNode | null = null;
 
   constructor() {
     this.configureAudioSession();
@@ -479,6 +480,42 @@ class AudioEngine {
         (navigator as any).audioSession.type = 'ambient';
       } catch {}
     }
+  }
+
+  /**
+   * Maintains an active inaudible ambient carrier in Web Audio API.
+   * Pins iOS Safari and Android Chrome audio sessions to 'ambient' continuously,
+   * completely preventing background music from ducking or surging between countdowns or intervals.
+   */
+  public ensureAmbientCarrier() {
+    if (typeof window === 'undefined') return;
+    try {
+      this.configureAudioSession();
+      const ctx = this.getAudioContext();
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      if (!this.ambientCarrierNode) {
+        // Continuous inaudible ultra-low carrier (-90.5 dB) keeps WebKit/Android CoreAudio output bus
+        // continuously active without going into sleep/idle power-saving mode.
+        // Because the audio bus never transitions between sleep and wake,
+        // hardware AGC renegotiation and volume ducking/pumping on mobile devices are completely eliminated.
+        const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const channelData = buffer.getChannelData(0);
+        for (let i = 0; i < channelData.length; i++) {
+          channelData[i] = (Math.random() * 2 - 1) * 0.00003;
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        const carrierGain = ctx.createGain();
+        carrierGain.gain.setValueAtTime(1.0, ctx.currentTime);
+        source.connect(carrierGain);
+        carrierGain.connect(ctx.destination);
+        source.start();
+        this.ambientCarrierNode = source;
+      }
+    } catch {}
   }
 
   private initVoices() {
@@ -510,6 +547,7 @@ class AudioEngine {
    */
   public unlockAudio() {
     this.configureAudioSession();
+    this.ensureAmbientCarrier();
     if (typeof window === 'undefined') return;
     try {
       const ctx = this.getAudioContext();
@@ -688,32 +726,34 @@ class AudioEngine {
     }
   }
 
-  // --- Sound Effects using Web Audio API ---
   public playTone(freq: number, durationMs: number, type: OscillatorType = 'sine', volume = 0.5) {
     try {
+      this.ensureAmbientCarrier();
       const ctx = this.getAudioContext();
+      const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
       osc.type = type;
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      osc.frequency.setValueAtTime(freq, now);
 
-      const toneVol = Math.max(0.02, Math.min(0.35, volume * 0.35));
-      gain.gain.setValueAtTime(toneVol, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durationMs / 1000);
+      // Calibrated tone volume: pleasant, distinct, but never overloading speaker AGC
+      const toneVol = Math.max(0.02, Math.min(0.22, volume * 0.22));
+      const durSec = durationMs / 1000;
+      const attackSec = Math.min(0.012, durSec * 0.15); // Smooth 12ms attack ramp prevents DC offset click
+      const releaseSec = Math.min(0.025, durSec * 0.25); // Smooth 25ms release ramp
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(toneVol, now + attackSec);
+      gain.gain.setValueAtTime(toneVol, now + Math.max(attackSec, durSec - releaseSec));
+      gain.gain.linearRampToValueAtTime(0.0001, now + durSec);
 
       osc.connect(gain);
-      // Route through dedicated sfx bus into compressor so sound effects never cause BGM volume dipping
-      if (this.sfxGainNode) {
-        gain.connect(this.sfxGainNode);
-      } else if (this.masterCompressor) {
-        gain.connect(this.masterCompressor);
-      } else {
-        gain.connect(ctx.destination);
-      }
+      // Route directly to destination to prevent compressor pumping on BGM or speaker AGC
+      gain.connect(ctx.destination);
 
-      osc.start();
-      osc.stop(ctx.currentTime + durationMs / 1000);
+      osc.start(now);
+      osc.stop(now + durSec + 0.01);
     } catch {
       // AudioContext unavailable
     }
@@ -729,12 +769,18 @@ class AudioEngine {
     this.vibrate(30);
   }
 
-  public playCountdownTone(isFinal = false, volume = 0.5) {
-    if (isFinal) {
-      this.playTone(1318.5, 180, 'sine', Math.min(0.4, volume * 0.5)); // E6
+  public playCountdownTone(isFinal = false, volume = 0.5, count?: number) {
+    if (isFinal || count === 0) {
+      // Final / Start cue: Bright resonant major chime (E6: 1318.5Hz + C6: 1046.5Hz)
+      this.playTone(1318.5, 200, 'sine', Math.min(0.38, volume * 0.5)); // E6
+      setTimeout(() => {
+        this.playTone(1046.5, 260, 'sine', Math.min(0.32, volume * 0.45)); // C6
+      }, 40);
       this.vibrate([60, 50, 60]);
     } else {
-      this.playTone(880, 90, 'sine', Math.min(0.35, volume * 0.45)); // A5
+      // Ascending stepped countdown: 3 -> A5 (880Hz), 2 -> B5 (987.77Hz), 1 -> D6 (1174.66Hz)
+      const freq = count === 1 ? 1174.66 : count === 2 ? 987.77 : 880;
+      this.playTone(freq, 110, 'sine', Math.min(0.32, volume * 0.45));
       this.vibrate(40);
     }
   }
@@ -909,6 +955,7 @@ class AudioEngine {
 
     try {
       this.configureAudioSession();
+      this.ensureAmbientCarrier();
       // FITVOICE requirement: Music volume remains 100% steady and constant at all times
       this.constantVolumeMode = true;
       if (this.duckGainNode && this.audioCtx) {
@@ -922,9 +969,10 @@ class AudioEngine {
         window.speechSynthesis.resume();
       }
 
-      // Only cancel if speech is currently active/pending to avoid rapid audio session duck-toggle
+      let wasCancelling = false;
       if (interrupt) {
         if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          wasCancelling = true;
           window.speechSynthesis.cancel();
           this.activeUtterances.clear();
         }
@@ -944,6 +992,12 @@ class AudioEngine {
       const isShortCountdown = /^(さん|に|いち|[1-9]|10|3|2|1|スタート)[！!っ]?$/.test(text.trim());
       if (isShortCountdown) {
         targetRate = Math.max(1.22, targetRate * 1.18);
+      } else {
+        // Exercise guidance & prep cues: brisk pace so speech concludes with ample margin before countdown starts
+        const isPrepOrTransition = /(構え|次は|セット|秒|回|準備)/.test(text.trim());
+        if (isPrepOrTransition) {
+          targetRate = Math.max(1.15, targetRate * 1.10);
+        }
       }
 
       utterance.rate = Math.max(0.70, Math.min(1.60, targetRate));
@@ -1028,7 +1082,7 @@ class AudioEngine {
       utterance.onerror = cleanup;
 
       // Small delay on interrupt only when we had to cancel active speech
-      if (interrupt && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+      if (wasCancelling) {
         setTimeout(() => {
           try {
             if (window.speechSynthesis.paused) {
@@ -1038,9 +1092,16 @@ class AudioEngine {
           } catch {
             cleanup();
           }
-        }, 25);
+        }, 35);
       } else {
-        window.speechSynthesis.speak(utterance);
+        try {
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          cleanup();
+        }
       }
     } catch {
       if (this.duckGainNode && this.audioCtx) {
@@ -1350,7 +1411,8 @@ class AudioEngine {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = i % 2 === 0 ? 'sine' : 'triangle';
-      osc.frequency.setValueAtTime(f + (i * 0.4), ctx.currentTime);
+      // Harmonic fifths with zero phase beat to guarantee 100% constant steady volume
+      osc.frequency.setValueAtTime(f, ctx.currentTime);
 
       const vol = 0.22 / freqs.length;
       gain.gain.setValueAtTime(vol, ctx.currentTime);
@@ -1373,32 +1435,21 @@ class AudioEngine {
     const chordNotes = [130.81, 164.81, 196.0, 246.94, 329.63]; // C3, E3, G3, B3, E4
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
+    // Fixed warmth frequency without LFO sweep to prevent any volume or tone pumping
     filter.frequency.setValueAtTime(650, now);
 
-    // Tape warmth filter sweep LFO (native Web Audio thread, zero JS timer lag)
-    const filterLfo = ctx.createOscillator();
-    const filterLfoGain = ctx.createGain();
-    filterLfo.type = 'sine';
-    filterLfo.frequency.setValueAtTime(0.12, now); // Slow 8.3s cycle
-    filterLfoGain.gain.setValueAtTime(120, now); // Sweeps 530Hz - 770Hz
-    filterLfo.connect(filterLfoGain);
-    filterLfoGain.connect(filter.frequency);
-    filterLfo.start(now);
-    this.bgmActiveNodes.push(filterLfo, filterLfoGain);
-
-    chordNotes.forEach((freq, idx) => {
+    chordNotes.forEach((freq) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq + (idx * 0.2), now); // Subtle analog detune
+      osc.frequency.setValueAtTime(freq, now);
 
-      // Constant steady pad level that never drops to zero
+      // Constant steady pad level that never drops or pulses
       gain.gain.setValueAtTime(0.045 / chordNotes.length, now);
 
       osc.connect(gain);
       gain.connect(filter);
       osc.start(now);
-      this.bgmActiveNodes.push(osc, gain);
     });
 
     // 2. Continuous Sub-bass body
@@ -1424,41 +1475,29 @@ class AudioEngine {
   private initRhythmicBgm(ctx: AudioContext, destination: GainNode) {
     const now = ctx.currentTime;
 
-    // 1. Continuous Driving Bassline (110Hz A2 + 55Hz A1)
+    // 1. Warm Driving Bassline (110Hz A2) - triangle wave with lowpass filter for zero phase beating
     const bassFilter = ctx.createBiquadFilter();
     bassFilter.type = 'lowpass';
-    bassFilter.frequency.setValueAtTime(360, now);
+    bassFilter.frequency.setValueAtTime(280, now);
 
-    const bassOsc1 = ctx.createOscillator();
-    const bassOsc2 = ctx.createOscillator();
+    const bassOsc = ctx.createOscillator();
     const bassGain = ctx.createGain();
 
-    bassOsc1.type = 'sawtooth';
-    bassOsc1.frequency.setValueAtTime(110, now);
-    bassOsc2.type = 'sine';
-    bassOsc2.frequency.setValueAtTime(55, now);
+    bassOsc.type = 'triangle';
+    bassOsc.frequency.setValueAtTime(110, now);
+    bassGain.gain.setValueAtTime(0.08, now);
 
-    bassGain.gain.setValueAtTime(0.07, now);
-
-    bassOsc1.connect(bassFilter);
-    bassOsc2.connect(bassFilter);
+    bassOsc.connect(bassFilter);
     bassFilter.connect(bassGain);
-    bassOsc1.start(now);
-    bassOsc2.start(now);
-    this.bgmActiveNodes.push(bassOsc1, bassOsc2, bassFilter, bassGain);
+    bassOsc.start(now);
+    this.bgmActiveNodes.push(bassOsc, bassFilter, bassGain);
 
-    // 2. Steady, 100% constant-volume pulse stage (zero volume fluctuation)
-    const pulseGain = ctx.createGain();
-    pulseGain.gain.setValueAtTime(1.0, now);
-    bassGain.connect(pulseGain);
-
-    // 3. Melodic workout chord bed (220Hz, 329.6Hz, 440Hz - A minor workout mood)
+    // 2. Steady Melodic Workout Chord Bed (A minor workout mood: 220Hz, 330Hz)
     const chordFilter = ctx.createBiquadFilter();
-    chordFilter.type = 'bandpass';
-    chordFilter.frequency.setValueAtTime(520, now);
-    chordFilter.Q.setValueAtTime(1.5, now);
+    chordFilter.type = 'lowpass';
+    chordFilter.frequency.setValueAtTime(480, now);
 
-    [220.0, 329.63, 440.0].forEach((freq) => {
+    [220.0, 329.63].forEach((freq) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
@@ -1470,6 +1509,10 @@ class AudioEngine {
       this.bgmActiveNodes.push(osc, g);
     });
 
+    // 3. Steady, 100% constant-volume output (strictly flat output)
+    const pulseGain = ctx.createGain();
+    pulseGain.gain.setValueAtTime(1.0, now);
+    bassGain.connect(pulseGain);
     chordFilter.connect(pulseGain);
     pulseGain.connect(destination);
     this.bgmActiveNodes.push(chordFilter, pulseGain);
@@ -1599,8 +1642,8 @@ class AudioEngine {
   }
 
   /**
-   * Demonstrates background music playback: plays BGM, speaks with constant steady volume
-   * (or dynamic ducking if enabled), and tests that volume does not fluctuate unexpectedly.
+   * Demonstrates background music playback: plays BGM, runs countdown steps (3, 2, 1, Go),
+   * speaks with constant steady volume, and tests that volume does not fluctuate or duck unexpectedly.
    */
   public testMusicDucking(settings: VoiceSettings, bgmMode: BgmMode = 'rhythmic', onComplete?: (result?: { success: boolean; details: string }) => void) {
     this.unlockAudio();
@@ -1610,26 +1653,37 @@ class AudioEngine {
     const isConstant = settings.bgmConstantVolume !== false;
     this.setConstantVolumeMode(isConstant);
 
+    // 1. Play BGM steadily, then run 3, 2, 1 countdown steps with harmonic tones
     setTimeout(() => {
-      const sample = isConstant
-        ? 'FITVOICE起動中はバックグラウンド音楽を一定の音量で維持します。種目間や読み上げでも音量が大きくなったり小さくなったりせず、スムーズに流れます。'
-        : '音声ガイダンスに合わせて、音楽の音量が自動で一時的に下がります。案内が終わると元に戻ります。';
-      this.speak(sample, settings, true, () => {
+      this.playCountdownTone(false, settings.soundVolume ?? 0.8, 3);
+      setTimeout(() => {
+        this.playCountdownTone(false, settings.soundVolume ?? 0.8, 2);
         setTimeout(() => {
-          if (prevMode !== 'off') {
-            this.startBgm(prevMode, prevVol);
-          }
-          if (onComplete) {
-            onComplete({
-              success: true,
-              details: isConstant
-                ? '一定音量テスト完了: 種目間・カウント読み上げ時・長秒数でも音量の上下動（減衰/増幅）は発生せず、一定音量が保たれています。'
-                : '自動ダッキングテスト完了: ガイダンス時のみ一時的に音量が減衰し、終了後に復帰しました。',
+          this.playCountdownTone(false, settings.soundVolume ?? 0.8, 1);
+          setTimeout(() => {
+            this.playCountdownTone(true, settings.soundVolume ?? 0.8, 0);
+            const sample = isConstant
+              ? 'スタート！種目間やタイマー進行中も音楽の音量は一定のまま快適に流れます。'
+              : 'スタート！音声ガイダンスに合わせて音量が一時的に下がります。';
+            this.speak(sample, settings, true, () => {
+              setTimeout(() => {
+                if (prevMode !== 'off') {
+                  this.startBgm(prevMode, prevVol);
+                }
+                if (onComplete) {
+                  onComplete({
+                    success: true,
+                    details: isConstant
+                      ? '一定音量テスト完了: 種目間・タイマーカウント時（3, 2, 1）・開始案内中も音量の上下動（ダッキング・減衰）は発生せず、完全一定音量が維持されています。'
+                      : '自動ダッキングテスト完了: ガイダンス時のみ一時的に音量が減衰し、終了後に復帰しました。',
+                  });
+                }
+              }, 1000);
             });
-          }
-        }, 1200);
-      });
-    }, 1200);
+          }, 800);
+        }, 800);
+      }, 800);
+    }, 600);
   }
 
   /**

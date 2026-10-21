@@ -84,10 +84,12 @@ export default function App() {
     const mode = settings.bgmMode || 'off';
     const volume = settings.bgmVolume ?? 0.25;
     audioEngine.configureAudioSession();
+    audioEngine.ensureAmbientCarrier();
     audioEngine.setConstantVolumeMode(true);
 
     const tryStart = () => {
       audioEngine.configureAudioSession();
+      audioEngine.ensureAmbientCarrier();
       if (mode !== 'off') {
         audioEngine.unlockAudio();
         if (!audioEngine.isBgmPlaying()) {

@@ -58,6 +58,7 @@ export interface VoiceSettings {
   keepScreenAwake: boolean; // Screen Wake Lock API
   musicDuckingEnabled?: boolean; // 外部音楽(Spotify/Apple Music等)の同時再生 (デフォルト: true)
   bgmConstantVolume?: boolean; // バックグラウンド音楽を一定音量で維持（音量の上下動・変動を防止） (デフォルト: true)
+  guidanceAudioMode?: 'music_priority' | 'tts_speech'; // 'music_priority' (完全一定音量・ダッキング防止・Web Audio音源) | 'tts_speech' (端末合成音声読み上げ)
   bgmMode?: BgmMode; // 内蔵ワークアウトBGM ('off' | 'lofi' | 'rhythmic' | 'electronic' | 'ambient')
   bgmVolume?: number; // 内蔵BGM音量 0.05 - 0.5 (デフォルト: 0.25)
 }

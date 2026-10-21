@@ -351,6 +351,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   keepScreenAwake: true,
   musicDuckingEnabled: true, // バックグラウンド音楽と同時再生
   bgmConstantVolume: true, // バックグラウンド音楽を一定の音量で維持（音量の上下動・変動を防止） (デフォルト: true)
+  guidanceAudioMode: 'music_priority', // 音楽優先・完全一定音量モード (ダッキング防止・Web Audio音源)
   bgmMode: 'off', // デフォルトはオフ (Spotify等の外部音楽を停止させず優先)
   bgmVolume: 0.25,
 };

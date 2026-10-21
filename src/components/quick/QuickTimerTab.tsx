@@ -18,6 +18,7 @@ import {
   Smartphone,
   Sparkles,
   ChevronRight,
+  Music,
 } from 'lucide-react';
 import { VoiceSettings, SideType } from '../../types';
 import {
@@ -74,6 +75,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
   const timerRef = useRef<number | null>(null);
   const announcedRefs = useRef<Set<string>>(new Set());
+  const isAnnouncingPrepRef = useRef<boolean>(false);
 
   // Picker modals
   const [timePickerOpen, setTimePickerOpen] = useState(false);
@@ -92,6 +94,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     if (isTimerRunning || isAutoPacing) {
       if (localVoiceSettings.keepScreenAwake) audioEngine.enableWakeLock();
       audioEngine.configureAudioSession();
+      audioEngine.ensureAmbientCarrier();
       audioEngine.setConstantVolumeMode(true);
       if (localVoiceSettings.bgmMode && localVoiceSettings.bgmMode !== 'off') {
         audioEngine.startBackgroundAudioSession('FITVOICE クイックタイマー', 'クイックトレーニング');
@@ -131,14 +134,21 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
     if (prepSeconds > 0) {
       setTimerPhase('prep');
-      setRemainingSeconds(prepSeconds);
       const setNotice = setsCount > 1 ? `第${currentSet}セット` : '';
       const prepCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'prep', {
         itemName: 'キープタイマー',
         setNotice,
         detail: `${targetSeconds}秒`,
       });
-      audioEngine.speak(prepCall, localVoiceSettings, true);
+      const speechSec = audioEngine.estimateSpeechDurationSeconds(prepCall, localVoiceSettings);
+      const minPrepSec = Math.ceil(speechSec) + 3;
+      const effectivePrep = Math.max(prepSeconds, minPrepSec);
+      setRemainingSeconds(effectivePrep);
+
+      isAnnouncingPrepRef.current = true;
+      audioEngine.speak(prepCall, localVoiceSettings, true, () => {
+        isAnnouncingPrepRef.current = false;
+      });
     } else {
       setTimerPhase('active');
       setRemainingSeconds(targetSeconds);
@@ -184,16 +194,25 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
       // 1. Preparation Phase (開始前の構え・カウントダウン)
       if (timerPhase === 'prep') {
         setRemainingSeconds((prev) => {
+          // If prep announcement is still speaking, hold at 4 seconds so voice finishes cleanly
+          if (prev <= 4 && isAnnouncingPrepRef.current) {
+            return 4;
+          }
+
           const next = prev - 1;
           if (next <= 3 && next >= 1) {
-            audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume);
-            if (localVoiceSettings.announceMilestones) {
+            if (localVoiceSettings.soundEffects !== false) {
+              audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume, next);
+            }
+            if (localVoiceSettings.announceMilestones && localVoiceSettings.guidanceAudioMode === 'tts_speech') {
               const countCall = getCountdownPhrase(localVoiceSettings.voiceCharacter, next);
               audioEngine.speak(countCall, localVoiceSettings, true);
             }
           }
           if (next <= 0) {
-            audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume);
+            if (localVoiceSettings.soundEffects !== false) {
+              audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume, 0);
+            }
             const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
             audioEngine.speak(startCall, localVoiceSettings, true);
             setTimerPhase('active');
@@ -212,7 +231,9 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         // If resting between sets
         if (isResting) {
           if (next <= 3 && next >= 1) {
-            audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume);
+            if (localVoiceSettings.soundEffects !== false) {
+              audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume, next);
+            }
           }
           if (next <= 0) {
             setIsResting(false);
@@ -259,8 +280,10 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
         // 3, 2, 1
         if (next <= 3 && next >= 1) {
-          audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume);
-          if (localVoiceSettings.announceMilestones) {
+          if (localVoiceSettings.soundEffects !== false) {
+            audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume, next);
+          }
+          if (localVoiceSettings.announceMilestones && localVoiceSettings.guidanceAudioMode === 'tts_speech') {
             const countCall = getCountdownPhrase(localVoiceSettings.voiceCharacter, next);
             audioEngine.speak(countCall, localVoiceSettings, true);
           }
@@ -268,7 +291,9 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
         // Finish current side or set
         if (next <= 0) {
-          audioEngine.playCompleteChime(localVoiceSettings.soundVolume);
+          if (localVoiceSettings.soundEffects !== false) {
+            audioEngine.playCompleteChime(localVoiceSettings.soundVolume);
+          }
 
           // Handle 2nd side if sideType is active
           if (sideType !== 'none' && currentSide === 'first') {
@@ -638,6 +663,35 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
                 </button>
               </div>
             )}
+
+            {/* Quick Timer BGM Setting Row */}
+            <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Music className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="text-[11px] font-bold text-slate-300 shrink-0">内蔵BGM:</span>
+                <span className="text-[10px] text-slate-400 truncate">
+                  {localVoiceSettings.bgmMode && localVoiceSettings.bgmMode !== 'off'
+                    ? '一定音量で再生中'
+                    : 'OFF (Spotify/外部音楽優先)'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const isCurrentlyOn = localVoiceSettings.bgmMode && localVoiceSettings.bgmMode !== 'off';
+                  const nextMode = isCurrentlyOn ? 'off' : 'rhythmic';
+                  updateVoiceSettings({ bgmMode: nextMode, bgmConstantVolume: true });
+                }}
+                className={`h-7 px-2.5 rounded-lg text-[10px] font-bold transition-all border flex items-center gap-1 active:scale-95 shrink-0 ${
+                  localVoiceSettings.bgmMode && localVoiceSettings.bgmMode !== 'off'
+                    ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 shadow-sm'
+                    : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-white'
+                }`}
+              >
+                <Music className="w-3 h-3" />
+                <span>{localVoiceSettings.bgmMode && localVoiceSettings.bgmMode !== 'off' ? 'BGM ON' : 'BGM OFF'}</span>
+              </button>
+            </div>
           </div>
         );
       })()}

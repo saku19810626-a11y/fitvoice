@@ -414,6 +414,57 @@ export const QuickTimerVoiceModal: React.FC<QuickTimerVoiceModalProps> = ({
               </label>
             </div>
           </div>
+
+          {/* 5. Built-in Workout BGM (Simple ON/OFF) */}
+          <div className="bg-slate-950/60 rounded-2xl border border-slate-800 p-3.5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Volume2 className="w-3.5 h-3.5 text-indigo-400" />
+                <span>内蔵ワークアウトBGM</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const isCurrentlyOn = settings.bgmMode && settings.bgmMode !== 'off';
+                  const nextMode = isCurrentlyOn ? 'off' : 'rhythmic';
+                  onUpdateSettings({ ...settings, bgmMode: nextMode, bgmConstantVolume: true });
+                }}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all border ${
+                  settings.bgmMode && settings.bgmMode !== 'off'
+                    ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/50 shadow-sm'
+                    : 'bg-slate-900 text-slate-400 border-slate-800'
+                }`}
+              >
+                {settings.bgmMode && settings.bgmMode !== 'off' ? 'BGM ON' : 'BGM OFF'}
+              </button>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+              {settings.bgmMode && settings.bgmMode !== 'off'
+                ? '内蔵BGMを一定音量で自動再生します。カウント時や準備時間も音量は一定です。'
+                : 'BGMオフ：SpotifyやApple Music等の外部音楽を停止させず、一定音量でそのまま流します。'}
+            </div>
+
+            {settings.bgmMode && settings.bgmMode !== 'off' && (
+              <div className="space-y-1 pt-1">
+                <div className="flex justify-between text-xs text-slate-400">
+                  <span>内蔵BGM音量（一定維持）</span>
+                  <span className="font-mono text-indigo-300 font-bold">
+                    {Math.round((settings.bgmVolume ?? 0.25) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0.05"
+                  max="0.50"
+                  step="0.05"
+                  value={settings.bgmVolume ?? 0.25}
+                  onChange={(e) => onUpdateSettings({ ...settings, bgmVolume: parseFloat(e.target.value) })}
+                  className="w-full accent-indigo-500 cursor-pointer"
+                />
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Footer Actions */}
