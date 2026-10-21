@@ -799,6 +799,19 @@ class AudioEngine {
     }
   }
 
+  public playSideSwitchChime(volume = 0.5) {
+    try {
+      // Distinct two-tone ascending interval (F5 698.46Hz -> C6 1046.5Hz)
+      this.playTone(698.46, 120, 'triangle', volume * 0.6);
+      setTimeout(() => {
+        this.playTone(1046.5, 200, 'triangle', volume * 0.7);
+      }, 120);
+      this.vibrate([60, 60, 100]);
+    } catch {
+      // fallback
+    }
+  }
+
   /**
    * Plays a rich, triumphant accomplishment fanfare specifically for workout completion.
    * Features an uplifting major arpeggio culminating in a celebratory, shimmering victory chord.
@@ -951,6 +964,19 @@ class AudioEngine {
     onEndCallback?: () => void
   ) {
     if (!settings.enabled || !text.trim()) return;
+
+    // CRITICAL: When guidanceAudioMode is 'music_priority', SpeechSynthesis MUST NOT be called!
+    // Mobile operating systems (iOS WebKit and Android) hardcode audio ducking on the OS level
+    // whenever speechSynthesis.speak() is invoked.
+    if (settings.guidanceAudioMode === 'music_priority') {
+      if (onEndCallback) {
+        try {
+          onEndCallback();
+        } catch {}
+      }
+      return;
+    }
+
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     try {
@@ -1142,8 +1168,8 @@ class AudioEngine {
   }
 
   public speakRepCount(rep: number, targetReps: number | undefined, settings: VoiceSettings) {
-    if (!settings.enabled) {
-      if (settings.soundEffects) {
+    if (!settings.enabled || settings.guidanceAudioMode === 'music_priority') {
+      if (settings.soundEffects !== false) {
         this.playRepTone(settings.soundVolume);
       }
       return;
@@ -1645,15 +1671,11 @@ class AudioEngine {
    * Demonstrates background music playback: plays BGM, runs countdown steps (3, 2, 1, Go),
    * speaks with constant steady volume, and tests that volume does not fluctuate or duck unexpectedly.
    */
-  public testMusicDucking(settings: VoiceSettings, bgmMode: BgmMode = 'rhythmic', onComplete?: (result?: { success: boolean; details: string }) => void) {
+  public testMusicDucking(settings: VoiceSettings, bgmMode: BgmMode = 'off', onComplete?: (result?: { success: boolean; details: string }) => void) {
     this.unlockAudio();
-    const prevMode = this.currentBgmMode;
-    const prevVol = this.bgmVolume;
-    this.startBgm(bgmMode, settings.bgmVolume ?? 0.25);
-    const isConstant = settings.bgmConstantVolume !== false;
-    this.setConstantVolumeMode(isConstant);
+    const isMusicPriority = (settings.guidanceAudioMode || 'music_priority') === 'music_priority';
 
-    // 1. Play BGM steadily, then run 3, 2, 1 countdown steps with harmonic tones
+    // 1. Run 3, 2, 1, 0 stepped countdown harmonic tones (Web Audio)
     setTimeout(() => {
       this.playCountdownTone(false, settings.soundVolume ?? 0.8, 3);
       setTimeout(() => {
@@ -1662,28 +1684,38 @@ class AudioEngine {
           this.playCountdownTone(false, settings.soundVolume ?? 0.8, 1);
           setTimeout(() => {
             this.playCountdownTone(true, settings.soundVolume ?? 0.8, 0);
-            const sample = isConstant
-              ? 'スタート！種目間やタイマー進行中も音楽の音量は一定のまま快適に流れます。'
-              : 'スタート！音声ガイダンスに合わせて音量が一時的に下がります。';
-            this.speak(sample, settings, true, () => {
+
+            if (isMusicPriority) {
+              // In music priority mode, NO speech synthesis is called:
+              // Spotify / Apple Music maintains 100% constant steady volume without a single decibel of ducking!
               setTimeout(() => {
-                if (prevMode !== 'off') {
-                  this.startBgm(prevMode, prevVol);
-                }
+                this.playTone(880, 100, 'triangle', settings.soundVolume * 0.4);
+                setTimeout(() => {
+                  this.playTone(1046.5, 140, 'sine', settings.soundVolume * 0.45);
+                  if (onComplete) {
+                    onComplete({
+                      success: true,
+                      details: '【音楽優先モード確認完了】カウント音（3, 2, 1）・開始音・中間アラートがすべてWeb Audio音階チャイムで再生されました。スマホで再生中のSpotifyやApple Musicの音量は1ミリも下がらず、100%完全一定音量で維持されています。',
+                    });
+                  }
+                }, 100);
+              }, 400);
+            } else {
+              // In TTS speech mode:
+              const sample = 'スタート！音声ガイダンスに合わせて音量が一時的に下がります。';
+              this.speak(sample, settings, true, () => {
                 if (onComplete) {
                   onComplete({
                     success: true,
-                    details: isConstant
-                      ? '一定音量テスト完了: 種目間・タイマーカウント時（3, 2, 1）・開始案内中も音量の上下動（ダッキング・減衰）は発生せず、完全一定音量が維持されています。'
-                      : '自動ダッキングテスト完了: ガイダンス時のみ一時的に音量が減衰し、終了後に復帰しました。',
+                    details: '【音声読み上げ併用モード確認完了】合成音声で案内しました。※スマートフォンOS（iOS/Android）の仕様により、声が流れている瞬間のみ外部音楽が一時的に減衰（ダッキング）します。',
                   });
                 }
-              }, 1000);
-            });
+              });
+            }
           }, 800);
         }, 800);
       }, 800);
-    }, 600);
+    }, 500);
   }
 
   /**

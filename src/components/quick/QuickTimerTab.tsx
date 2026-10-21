@@ -124,7 +124,11 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     // If resuming from pause:
     if (timerPhase !== 'idle' && !isTimerRunning) {
       setIsTimerRunning(true);
-      audioEngine.speak('再開', localVoiceSettings);
+      if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+        audioEngine.speak('再開', localVoiceSettings);
+      } else {
+        audioEngine.playTone(587.33, 100, 'triangle', localVoiceSettings.soundVolume * 0.4);
+      }
       return;
     }
 
@@ -134,34 +138,45 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
     if (prepSeconds > 0) {
       setTimerPhase('prep');
-      const setNotice = setsCount > 1 ? `第${currentSet}セット` : '';
-      const prepCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'prep', {
-        itemName: 'キープタイマー',
-        setNotice,
-        detail: `${targetSeconds}秒`,
-      });
-      const speechSec = audioEngine.estimateSpeechDurationSeconds(prepCall, localVoiceSettings);
-      const minPrepSec = Math.ceil(speechSec) + 3;
-      const effectivePrep = Math.max(prepSeconds, minPrepSec);
-      setRemainingSeconds(effectivePrep);
-
-      isAnnouncingPrepRef.current = true;
-      audioEngine.speak(prepCall, localVoiceSettings, true, () => {
+      if (localVoiceSettings.guidanceAudioMode === 'music_priority') {
+        setRemainingSeconds(prepSeconds);
         isAnnouncingPrepRef.current = false;
-      });
+      } else {
+        const setNotice = setsCount > 1 ? `第${currentSet}セット` : '';
+        const prepCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'prep', {
+          itemName: 'キープタイマー',
+          setNotice,
+          detail: `${targetSeconds}秒`,
+        });
+        const speechSec = audioEngine.estimateSpeechDurationSeconds(prepCall, localVoiceSettings);
+        const minPrepSec = Math.ceil(speechSec) + 3;
+        const effectivePrep = Math.max(prepSeconds, minPrepSec);
+        setRemainingSeconds(effectivePrep);
+
+        isAnnouncingPrepRef.current = true;
+        audioEngine.speak(prepCall, localVoiceSettings, true, () => {
+          isAnnouncingPrepRef.current = false;
+        });
+      }
     } else {
       setTimerPhase('active');
       setRemainingSeconds(targetSeconds);
-      const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
-      audioEngine.speak(startCall, localVoiceSettings, true);
+      if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+        const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
+        audioEngine.speak(startCall, localVoiceSettings, true);
+      } else {
+        audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume, 0);
+      }
     }
   };
 
   const skipPrep = () => {
     if (timerPhase !== 'prep') return;
-    audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume);
-    const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
-    audioEngine.speak(startCall, localVoiceSettings, true);
+    audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume, 0);
+    if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+      const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
+      audioEngine.speak(startCall, localVoiceSettings, true);
+    }
     setTimerPhase('active');
     setRemainingSeconds(targetSeconds);
     announcedRefs.current.clear();
@@ -169,7 +184,11 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
   const pauseTimer = () => {
     setIsTimerRunning(false);
-    audioEngine.speak('一時停止', localVoiceSettings);
+    if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+      audioEngine.speak('一時停止', localVoiceSettings);
+    } else {
+      audioEngine.playTone(440, 100, 'triangle', localVoiceSettings.soundVolume * 0.4);
+    }
   };
 
   const resetTimer = (newSec?: number) => {
@@ -213,8 +232,10 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             if (localVoiceSettings.soundEffects !== false) {
               audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume, 0);
             }
-            const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
-            audioEngine.speak(startCall, localVoiceSettings, true);
+            if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+              const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
+              audioEngine.speak(startCall, localVoiceSettings, true);
+            }
             setTimerPhase('active');
             announcedRefs.current.clear();
             return targetSeconds;
@@ -244,6 +265,9 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
             if (prepSeconds > 0) {
               setTimerPhase('prep');
+              if (localVoiceSettings.guidanceAudioMode === 'music_priority') {
+                return prepSeconds;
+              }
               const setNotice = `第${nextSetNum}セット`;
               const prepCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'prep', {
                 itemName: 'キープタイマー',
@@ -253,7 +277,11 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
               audioEngine.speak(prepCall, localVoiceSettings, true);
               return prepSeconds;
             } else {
-              audioEngine.speak(`第 ${nextSetNum} セット、スタート！`, localVoiceSettings);
+              if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+                audioEngine.speak(`第 ${nextSetNum} セット、スタート！`, localVoiceSettings);
+              } else {
+                audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume, 0);
+              }
               return targetSeconds;
             }
           }
@@ -264,8 +292,15 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         if (next === Math.floor(targetSeconds / 2) && !announcedRefs.current.has('half')) {
           announcedRefs.current.add('half');
           if (localVoiceSettings.announceMilestones) {
-            const halfCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'half');
-            audioEngine.speak(halfCall, localVoiceSettings, false);
+            if (localVoiceSettings.guidanceAudioMode === 'music_priority') {
+              audioEngine.playTone(880, 100, 'triangle', localVoiceSettings.soundVolume * 0.4);
+              setTimeout(() => {
+                audioEngine.playTone(1046.5, 140, 'sine', localVoiceSettings.soundVolume * 0.45);
+              }, 90);
+            } else {
+              const halfCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'half');
+              audioEngine.speak(halfCall, localVoiceSettings, false);
+            }
           }
         }
 
@@ -273,8 +308,12 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         if (next === 10 && !announcedRefs.current.has('10s') && targetSeconds > 18) {
           announcedRefs.current.add('10s');
           if (localVoiceSettings.announceMilestones) {
-            const tenCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'tenSec');
-            audioEngine.speak(tenCall, localVoiceSettings, false);
+            if (localVoiceSettings.guidanceAudioMode === 'music_priority') {
+              audioEngine.playTone(659.25, 120, 'triangle', localVoiceSettings.soundVolume * 0.4);
+            } else {
+              const tenCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'tenSec');
+              audioEngine.speak(tenCall, localVoiceSettings, false);
+            }
           }
         }
 
@@ -297,15 +336,26 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
           // Handle 2nd side if sideType is active
           if (sideType !== 'none' && currentSide === 'first') {
-            const sideWord = sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
-            const switchCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
-            audioEngine.speak(switchCall, localVoiceSettings);
+            if (localVoiceSettings.guidanceAudioMode === 'music_priority') {
+              audioEngine.playTone(783.99, 140, 'triangle', localVoiceSettings.soundVolume * 0.45);
+              setTimeout(() => {
+                audioEngine.playTone(1046.5, 180, 'sine', localVoiceSettings.soundVolume * 0.5);
+              }, 110);
+            } else {
+              const sideWord = sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
+              const switchCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
+              audioEngine.speak(switchCall, localVoiceSettings);
+            }
             setCurrentSide('second');
             announcedRefs.current.clear();
 
             setTimeout(() => {
-              const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
-              audioEngine.speak(startCall, localVoiceSettings);
+              if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+                const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
+                audioEngine.speak(startCall, localVoiceSettings);
+              } else {
+                audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume, 0);
+              }
             }, sideSwitchSeconds * 1000);
 
             return targetSeconds;
@@ -316,19 +366,25 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             // Rest before next set
             setIsResting(true);
             announcedRefs.current.clear();
-            const targetNotice = `次は第 ${currentSet + 1} セット`;
-            const restCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'rest', {
-              targetNotice,
-              intervalSec: restSeconds,
-            });
-            audioEngine.speak(restCall, localVoiceSettings);
+            if (localVoiceSettings.guidanceAudioMode === 'music_priority') {
+              audioEngine.playTone(523.25, 180, 'triangle', localVoiceSettings.soundVolume * 0.45);
+            } else {
+              const targetNotice = `次は第 ${currentSet + 1} セット`;
+              const restCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'rest', {
+                targetNotice,
+                intervalSec: restSeconds,
+              });
+              audioEngine.speak(restCall, localVoiceSettings);
+            }
             return restSeconds;
           } else {
             // All sets done
             setIsTimerRunning(false);
             setTimerPhase('idle');
-            const completeCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'completed', { routineName: 'クイックタイマー' });
-            audioEngine.speak(completeCall, localVoiceSettings);
+            if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+              const completeCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'completed', { routineName: 'クイックタイマー' });
+              audioEngine.speak(completeCall, localVoiceSettings);
+            }
             return 0;
           }
         }
@@ -359,10 +415,18 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   const toggleAutoPacer = () => {
     if (!isAutoPacing) {
       setIsAutoPacing(true);
-      audioEngine.speak('自動ペースを開始します', localVoiceSettings);
+      if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+        audioEngine.speak('自動ペースを開始します', localVoiceSettings);
+      } else {
+        audioEngine.playTone(587.33, 100, 'triangle', localVoiceSettings.soundVolume * 0.4);
+      }
     } else {
       setIsAutoPacing(false);
-      audioEngine.speak('一時停止', localVoiceSettings);
+      if (localVoiceSettings.guidanceAudioMode !== 'music_priority') {
+        audioEngine.speak('一時停止', localVoiceSettings);
+      } else {
+        audioEngine.playTone(440, 100, 'triangle', localVoiceSettings.soundVolume * 0.4);
+      }
     }
   };
 

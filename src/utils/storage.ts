@@ -469,6 +469,9 @@ export class StorageService {
       }
       // FITVOICE起動時は常に一定音量モードを有効化し音量の上下変動を防止
       parsed.bgmConstantVolume = true;
+      if (!parsed.guidanceAudioMode) {
+        parsed.guidanceAudioMode = 'music_priority';
+      }
       if (parsed.bgmMode === undefined) {
         parsed.bgmMode = 'off';
       }
