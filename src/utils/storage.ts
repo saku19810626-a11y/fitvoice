@@ -349,10 +349,12 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   soundEffects: true,
   soundVolume: 0.8,
   keepScreenAwake: true,
-  musicDuckingEnabled: true, // バックグラウンド音楽と同時再生
-  bgmConstantVolume: true, // バックグラウンド音楽を一定の音量で維持（音量の上下動・変動を防止） (デフォルト: true)
-  guidanceAudioMode: 'music_priority', // 音楽優先・完全一定音量モード (ダッキング防止・Web Audio音源)
-  bgmMode: 'off', // デフォルトはオフ (Spotify等の外部音楽を停止させず優先)
+  musicDuckingEnabled: false, // どんな時も音楽は一定音量（ダッキングを防止）
+  duckingAmount: 0.28,
+  bgmConstantVolume: true, // FITVOICE起動中は常に完全一定音量モード（音量の上下動を防止）
+  guidanceAudioMode: 'webaudio_voice', // Web Audio声のガイダンス (外部音楽・内蔵BGMともに完全一定音量)
+  announceExerciseNameInWebAudioMode: true,
+  bgmMode: 'off',
   bgmVolume: 0.25,
 };
 
@@ -467,10 +469,18 @@ export class StorageService {
       if (parsed.speechRate === undefined || parsed.speechRate <= 0.88) {
         parsed.speechRate = 1.05;
       }
-      // FITVOICE起動時は常に一定音量モードを有効化し音量の上下変動を防止
-      parsed.bgmConstantVolume = true;
-      if (!parsed.guidanceAudioMode) {
-        parsed.guidanceAudioMode = 'music_priority';
+      // FITVOICE requirement: どんな時も音楽は100%完全一定音量で維持
+      if (parsed.bgmConstantVolume === undefined) {
+        parsed.bgmConstantVolume = true;
+      }
+      if (parsed.musicDuckingEnabled === undefined) {
+        parsed.musicDuckingEnabled = false;
+      }
+      if (parsed.duckingAmount === undefined) {
+        parsed.duckingAmount = 0.28;
+      }
+      if (!parsed.guidanceAudioMode || parsed.guidanceAudioMode === 'music_priority') {
+        parsed.guidanceAudioMode = 'webaudio_voice';
       }
       if (parsed.bgmMode === undefined) {
         parsed.bgmMode = 'off';

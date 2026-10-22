@@ -56,9 +56,11 @@ export interface VoiceSettings {
   soundEffects: boolean; // Beep / chime alerts
   soundVolume: number;
   keepScreenAwake: boolean; // Screen Wake Lock API
-  musicDuckingEnabled?: boolean; // 外部音楽(Spotify/Apple Music等)の同時再生 (デフォルト: true)
-  bgmConstantVolume?: boolean; // バックグラウンド音楽を一定音量で維持（音量の上下動・変動を防止） (デフォルト: true)
-  guidanceAudioMode?: 'music_priority' | 'tts_speech'; // 'music_priority' (完全一定音量・ダッキング防止・Web Audio音源) | 'tts_speech' (端末合成音声読み上げ)
+  musicDuckingEnabled?: boolean; // 音声ガイダンス再生時にBGMを自動ダッキング（一時的に音量を下げる）(デフォルト: true)
+  duckingAmount?: number; // ダッキング時のBGM音量比率 (0.15 - 0.50, デフォルト: 0.28 = 28%に減衰して共存)
+  bgmConstantVolume?: boolean; // バックグラウンド音楽を一定音量で維持（ダッキング無効化モード）
+  guidanceAudioMode?: 'webaudio_voice' | 'music_priority' | 'tts_speech' | 'chime_only'; // 'webaudio_voice' (Web Audio声のガイダンス) | 'music_priority' (互換) | 'tts_speech' (端末合成音声読み上げ) | 'chime_only' (チャイム音のみ)
+  announceExerciseNameInWebAudioMode?: boolean; // Web Audio音声モード時にも種目開始時に種目名を読み上げるか (デフォルト: true)
   bgmMode?: BgmMode; // 内蔵ワークアウトBGM ('off' | 'lofi' | 'rhythmic' | 'electronic' | 'ambient')
   bgmVolume?: number; // 内蔵BGM音量 0.05 - 0.5 (デフォルト: 0.25)
 }

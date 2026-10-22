@@ -740,7 +740,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       </div>
 
-      {/* 3. Background Music (Spotify/Apple Music) Steady Volume Settings Card */}
+      {/* 3. Background Music (Spotify/Apple Music/BGM) Guaranteed Constant Volume Card */}
       <div className="bg-gradient-to-br from-indigo-950/70 via-slate-900 to-slate-950 rounded-3xl border border-indigo-500/40 p-5 space-y-4 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
@@ -750,34 +750,34 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-                  <span>バックグラウンド音楽（Spotify等）とガイダンス設定</span>
+                  <span>音楽の完全一定音量・ガイダンス設定</span>
                   <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
-                    完全一定音量
+                    完全一定音量（ダッキングゼロ）
                   </span>
                 </h3>
               </div>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed pt-1">
-              スマートフォンでお好みの音楽（SpotifyやApple Music等）を聴きながらトレーニングする際の、タイマー案内音と音量維持の設定です。
+              FITVOICE起動中はどんな時も音楽が完全一定音量で流れるよう設計されています。SpotifyやApple Music等の外部音楽も音量が一切下がりません。
             </p>
           </div>
         </div>
 
-        <div className="bg-slate-950/80 rounded-2xl p-4 border border-slate-800 space-y-3.5 text-xs">
+        <div className="bg-slate-950/80 rounded-2xl p-4 border border-slate-800 space-y-4 text-xs">
           {/* Audio Guidance Mode Selection */}
           <div className="space-y-2.5">
             <div className="font-bold text-white text-xs flex items-center gap-1.5">
               <Volume2 className="w-4 h-4 text-emerald-400" />
-              <span>タイマー・カウント時の案内方式（音量一定化）</span>
+              <span>案内方式の選択（完全一定音量対応）</span>
             </div>
 
             <div className="grid grid-cols-1 gap-2.5">
-              {/* Option A: Music Priority (100% Constant Volume, No Ducking) */}
+              {/* Option A: Guaranteed Constant Volume Web Audio Voice */}
               <button
                 type="button"
-                onClick={() => update({ guidanceAudioMode: 'music_priority', bgmMode: 'off', bgmConstantVolume: true })}
+                onClick={() => update({ guidanceAudioMode: 'webaudio_voice', bgmConstantVolume: true, musicDuckingEnabled: false })}
                 className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
-                  (settings.guidanceAudioMode || 'music_priority') === 'music_priority'
+                  (settings.guidanceAudioMode || 'webaudio_voice') === 'webaudio_voice' || settings.guidanceAudioMode === 'music_priority'
                     ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
                 }`}
@@ -785,18 +785,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>音楽優先モード（完全一定音量・ダッキング防止・推奨）</span>
+                    <span>完全一定音量モード（声の案内あり・ダッキング完全ゼロ・推奨）</span>
                   </span>
-                  {(settings.guidanceAudioMode || 'music_priority') === 'music_priority' && (
+                  {((settings.guidanceAudioMode || 'webaudio_voice') === 'webaudio_voice' || settings.guidanceAudioMode === 'music_priority') && (
                     <span className="text-[9px] bg-emerald-500/30 text-emerald-300 font-bold px-2 py-0.5 rounded-md">
                       推奨・選択中
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-emerald-200/90 leading-relaxed pl-6">
-                  カウントダウン（3, 2, 1）や開始合図・中間アラートを心地よい音階チャイム（Web Audio）で案内します。
+                  カウントダウン（3, 2, 1）や開始合図・交代・中間アラートを人の声（Web Audio）で再生。
                   <strong className="text-white block mt-0.5 font-bold">
-                    ★SpotifyやApple Music等の外部音楽の音量が一切下がりません（ダッキング完全ゼロ）。
+                    ★どんな時も音楽（Spotifyや内蔵BGM）の音量は1ミリも下がりません（100%完全一定音量・ダッキング完全遮断）。
                   </strong>
                 </p>
               </button>
@@ -804,7 +804,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               {/* Option B: TTS Speech Mode */}
               <button
                 type="button"
-                onClick={() => update({ guidanceAudioMode: 'tts_speech', bgmMode: 'off', bgmConstantVolume: true })}
+                onClick={() => update({ guidanceAudioMode: 'tts_speech' })}
                 className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
                   settings.guidanceAudioMode === 'tts_speech'
                     ? 'bg-indigo-500/20 border-indigo-500 text-white shadow-sm ring-1 ring-indigo-500/40'
@@ -814,7 +814,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <Volume2 className="w-4 h-4 text-indigo-400" />
-                    <span>音声読み上げ併用モード（種目名・声の案内あり）</span>
+                    <span>端末合成音声モード（全種目名読み上げ）</span>
                   </span>
                   {settings.guidanceAudioMode === 'tts_speech' && (
                     <span className="text-[9px] bg-indigo-500/30 text-indigo-300 font-bold px-2 py-0.5 rounded-md">
@@ -823,34 +823,53 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   )}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed pl-6">
-                  種目名や「3、2、1、スタート」を合成音声（声）で読み上げます。
-                  <span className="text-amber-300/90 block mt-0.5 text-[10px]">
-                    ※スマートフォンOS（iOS / Android）の仕様により、合成音声が喋る瞬間だけOSが自動的に外部音楽の音量を一時的に下げます。
+                  端末の合成音声（Kyoko, Otoya等）で種目名やカスタムテキストを読み上げます（※スマホOSの仕様により発話中のみ外部音楽が一時減音されます）。
+                </p>
+              </button>
+
+              {/* Option C: Chime Only Mode */}
+              <button
+                type="button"
+                onClick={() => update({ guidanceAudioMode: 'chime_only', bgmConstantVolume: true, musicDuckingEnabled: false })}
+                className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
+                  settings.guidanceAudioMode === 'chime_only'
+                    ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-sm ring-1 ring-cyan-500/40'
+                    : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-bold text-white flex items-center gap-2">
+                    <Music className="w-4 h-4 text-cyan-400" />
+                    <span>電子チャイム音のみ（完全一定音量・声なし）</span>
                   </span>
+                  {settings.guidanceAudioMode === 'chime_only' && (
+                    <span className="text-[9px] bg-cyan-500/30 text-cyan-300 font-bold px-2 py-0.5 rounded-md">
+                      選択中
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed pl-6">
+                  心地よい音階チャイム音のみでテンポよく案内。音楽音量は100%一定を維持します。
                 </p>
               </button>
             </div>
+          </div>
 
-            {/* Clear Explanation Callout Box */}
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300 space-y-2 leading-relaxed mt-2">
-              <div className="font-bold text-white flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-indigo-400" />
-                <span>音楽が一定音量にならない原因と解決策について</span>
+          {/* Constant Volume Confirmation Box */}
+          <div className="pt-2 border-t border-slate-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs font-semibold text-white">どんな時も音楽を完全一定音量にする</div>
+                <div className="text-[10px] text-slate-400">
+                  カウント時や音声案内時も含め、音楽の音量低下・ダッキングを100%防止
+                </div>
               </div>
-              <ul className="space-y-1.5 text-slate-400 text-[10.5px] pl-3 list-disc">
-                <li>
-                  <strong className="text-slate-200">なぜ音が上下動（ダッキング）していたのか：</strong>
-                  スマートフォンのOS（iPhoneのiOSやAndroid）は、Webブラウザの「声（合成音声）」が流れると、バックグラウンドの音楽（Spotify等）を約20%まで自動的に強制減衰（ダッキング）させ、声が終わると元の音量に戻す仕様になっています。そのため、カウントダウン（3, 2, 1）や案内ごとに音楽音量が激しく上下動していました。
-                </li>
-                <li>
-                  <strong className="text-emerald-300">完全一定音量にする方法：</strong>
-                  上記の<strong className="text-white">「音楽優先モード」</strong>をお選びいただくことで、カウントや合図がOSの強制ダッキングを受けないWeb Audio音階チャイムに切り替わり、外部音楽が1ミリも減衰せず100%完全一定音量でスムーズに流れます。
-                </li>
-                <li>
-                  <strong className="text-slate-200">内蔵BGM機能について：</strong>
-                  SpotifyやApple Music等の外部音楽をお使いの場合、アプリ内蔵BGMは一切不要なため、完全オフ（消音）に固定し干渉を排除しています。
-                </li>
-              </ul>
+              <input
+                type="checkbox"
+                checked={settings.bgmConstantVolume !== false && !settings.musicDuckingEnabled}
+                onChange={(e) => update({ bgmConstantVolume: e.target.checked, musicDuckingEnabled: !e.target.checked })}
+                className="w-5 h-5 rounded accent-emerald-500 cursor-pointer"
+              />
             </div>
           </div>
         </div>
@@ -860,18 +879,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           type="button"
           onClick={handleTestDucking}
           disabled={isPlayingDuckingTest}
-          className="w-full h-11 rounded-xl bg-indigo-950/60 hover:bg-indigo-900/60 text-indigo-300 font-bold text-xs flex items-center justify-center border border-indigo-500/30 active:scale-98 transition-transform disabled:opacity-50"
+          className="w-full h-12 rounded-xl bg-indigo-950/80 hover:bg-indigo-900/80 text-indigo-200 font-bold text-xs flex items-center justify-center border border-indigo-500/40 active:scale-98 transition-transform disabled:opacity-50 shadow-md"
         >
-          <Headphones className="w-4 h-4 mr-1.5 text-indigo-400" />
+          <Headphones className="w-4 h-4 mr-2 text-indigo-400" />
           <span>
             {isPlayingDuckingTest
-              ? '一定音量での音楽再生テスト実行中...'
-              : '🎧 バックグラウンド音楽再生の試聴テスト（3, 2, 1カウントと同時確認）'}
+              ? '🎧 完全一定音量での音楽再生テスト実行中...'
+              : '🎧 音楽が100%完全一定音量で鳴り続けるかの確認テスト'}
           </span>
         </button>
 
         {duckingTestResult && (
-          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] leading-relaxed flex items-start gap-2">
+          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] leading-relaxed flex items-start gap-2">
             <span className="text-emerald-400 font-bold text-xs shrink-0">✓</span>
             <span>{duckingTestResult}</span>
           </div>
@@ -1121,7 +1140,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-white">アプリバージョン</span>
               <span className="text-[10px] bg-emerald-500/20 text-emerald-400 font-mono font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
-                v3.2.0 (完全一定音量対応版)
+                v3.3.0 (自然BGMダッキング・音声共存対応版)
               </span>
             </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">

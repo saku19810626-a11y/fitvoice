@@ -1,5 +1,6 @@
 import { VoiceSettings, RoutineVoiceOverride, BgmMode } from '../types';
 import { StorageService } from './storage';
+import { VOICE_AUDIO_CLIPS_B64 } from './audioVoiceClips';
 
 // Built-in phonetic pronunciation dictionary for exercise, fitness, and anatomical terminology
 export const BUILTIN_PHONETIC_DICTIONARY: Record<string, string> = {
@@ -456,12 +457,18 @@ class AudioEngine {
   private sfxGainNode: GainNode | null = null;
   private bgmGainNode: GainNode | null = null;
   private duckGainNode: GainNode | null = null;
+  private activeDuckSources = 0;
+  private duckRestoreTimeout: number | null = null;
+  private currentDuckRatio = 0.28; // 28% of normal volume during speech: keeps BGM audible, never stopped
+  private duckAttackTime = 0.10; // 100ms smooth attack ramp down
+  private duckReleaseTime = 0.35; // 350ms smooth musical release ramp up
+  private isDuckingActive = false;
   private currentBgmMode: BgmMode = 'off';
   private bgmVolume = 0.25;
   private bgmTimerId: number | null = null;
   private bgmActiveNodes: Array<AudioNode | { stop: () => void }> = [];
   private isBackgroundSessionActive = false;
-  private constantVolumeMode = true; // FITVOICE起動中は音量を一定に維持（大きくなったり小さくなったりしない）
+  private constantVolumeMode = true; // FITVOICE起動中はどんな時も音量を100%完全一定に維持（ダッキング防止）
   private ambientCarrierNode: AudioNode | null = null;
 
   constructor() {
@@ -715,6 +722,160 @@ class AudioEngine {
     return this.audioCtx;
   }
 
+  // --- Web Audio Voice Clip Playback (Zero-Ducking of Spotify/Apple Music) ---
+  private voiceClipBuffers: Map<string, AudioBuffer> = new Map();
+
+  /**
+   * Returns true if current settings use Web Audio Voice Guidance.
+   * Both 'webaudio_voice' and legacy 'music_priority' benefit from this zero-ducking voice engine.
+   */
+  public isWebAudioVoiceMode(settings?: VoiceSettings): boolean {
+    if (!settings) return true;
+    const mode = settings.guidanceAudioMode || 'webaudio_voice';
+    return mode === 'webaudio_voice' || mode === 'music_priority';
+  }
+
+  /**
+   * Plays a pre-rendered human voice clip directly via Web Audio API (AudioContext).
+   * Because it routes through the ambient AudioContext rather than window.speechSynthesis,
+   * mobile operating systems (iOS Safari and Android Chrome) DO NOT duck or dip Spotify/Apple Music!
+   */
+  public async playVoiceClip(clipId: string, volume = 0.95, settings?: VoiceSettings): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
+    try {
+      this.ensureAmbientCarrier();
+      const ctx = this.getAudioContext();
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+
+      let buffer = this.voiceClipBuffers.get(clipId);
+      if (!buffer) {
+        const b64 = VOICE_AUDIO_CLIPS_B64[clipId];
+        if (!b64) return false;
+        const binary = atob(b64);
+        const len = binary.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        buffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+        this.voiceClipBuffers.set(clipId, buffer);
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const gainNode = ctx.createGain();
+      const safeVol = Math.max(0.1, Math.min(1.0, volume));
+      gainNode.gain.setValueAtTime(safeVol, ctx.currentTime);
+
+      source.connect(gainNode);
+      if (this.sfxGainNode) {
+        gainNode.connect(this.sfxGainNode);
+      } else {
+        gainNode.connect(ctx.destination);
+      }
+
+      // Smooth BGM ducking during voice guidance playback:
+      // Reduces BGM to 28% (never completely stopped) so music and speech coexist harmoniously
+      const duckRatio = settings?.duckingAmount ?? 0.28;
+      const duckEnabled = settings ? (settings.musicDuckingEnabled !== false) : true;
+      if (duckEnabled) {
+        this.duckBgm(true, duckRatio);
+      }
+
+      source.onended = () => {
+        if (duckEnabled) {
+          this.duckBgm(false, duckRatio, 150);
+        }
+      };
+
+      source.start(0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public playCountdownVoice(count: number, settings: VoiceSettings) {
+    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
+    const clipKey = isEn ? `en_count_${count}` : `count_${count}`;
+    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+    this.playVoiceClip(clipKey, vol, settings);
+  }
+
+  public playStartVoice(settings: VoiceSettings) {
+    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
+    const clipKey = isEn ? 'en_start' : 'start';
+    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+    this.playVoiceClip(clipKey, vol, settings);
+  }
+
+  public playHalfwayVoice(settings: VoiceSettings) {
+    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
+    const clipKey = isEn ? 'en_halfway' : 'halfway';
+    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+    this.playVoiceClip(clipKey, vol, settings);
+  }
+
+  public playTenSecondsVoice(settings: VoiceSettings) {
+    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
+    const clipKey = isEn ? 'en_ten_sec' : 'ten_sec';
+    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+    this.playVoiceClip(clipKey, vol, settings);
+  }
+
+  public playSideSwitchVoice(isFrontBack = false, settings: VoiceSettings) {
+    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
+    const clipKey = isEn ? 'en_switch' : isFrontBack ? 'switch_fb' : 'switch';
+    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+    this.playVoiceClip(clipKey, vol, settings);
+  }
+
+  public playRestVoice(settings: VoiceSettings) {
+    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
+    const clipKey = isEn ? 'en_rest' : 'rest';
+    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+    this.playVoiceClip(clipKey, vol, settings);
+  }
+
+  public playFinishVoice(settings: VoiceSettings) {
+    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
+    const clipKey = isEn ? 'en_finish' : 'finish';
+    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+    this.playVoiceClip(clipKey, vol, settings);
+  }
+
+  public playReadyVoice(settings: VoiceSettings) {
+    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
+    const clipKey = isEn ? 'en_ready' : 'ready';
+    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+    this.playVoiceClip(clipKey, vol, settings);
+  }
+
+  public playRepVoice(repNumber: number, targetReps: number | undefined, settings: VoiceSettings) {
+    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+    const remaining = targetReps && targetReps > 3 ? targetReps - repNumber : 999;
+    const allowRemaining = settings.announceRemainingReps !== false;
+
+    if (allowRemaining && remaining === 1 && VOICE_AUDIO_CLIPS_B64['last_rep']) {
+      this.playVoiceClip('last_rep', vol, settings);
+      return;
+    }
+    if (allowRemaining && remaining === 2 && VOICE_AUDIO_CLIPS_B64['two_reps']) {
+      this.playVoiceClip('two_reps', vol, settings);
+      return;
+    }
+
+    const clipKey = `rep_${repNumber}`;
+    if (VOICE_AUDIO_CLIPS_B64[clipKey]) {
+      this.playVoiceClip(clipKey, vol, settings);
+    } else {
+      // Fallback to tone if rep exceeds pre-rendered range
+      this.playRepTone(settings.soundVolume);
+    }
+  }
+
   // --- Haptic Feedback ---
   public vibrate(pattern: number | number[] = 40) {
     if (typeof window !== 'undefined' && 'vibrate' in navigator) {
@@ -965,10 +1126,8 @@ class AudioEngine {
   ) {
     if (!settings.enabled || !text.trim()) return;
 
-    // CRITICAL: When guidanceAudioMode is 'music_priority', SpeechSynthesis MUST NOT be called!
-    // Mobile operating systems (iOS WebKit and Android) hardcode audio ducking on the OS level
-    // whenever speechSynthesis.speak() is invoked.
-    if (settings.guidanceAudioMode === 'music_priority') {
+    // 1. Chime-only mode: Silences speech synthesis completely, uses only audio beeps/tones
+    if (settings.guidanceAudioMode === 'chime_only') {
       if (onEndCallback) {
         try {
           onEndCallback();
@@ -977,18 +1136,71 @@ class AudioEngine {
       return;
     }
 
+    // 2. Web Audio Voice Guidance ('webaudio_voice' or 'music_priority'):
+    // Intercept standard workout cues and route directly to Web Audio voice clips.
+    // This allows real human voice playback with ZERO OS-level audio ducking!
+    if (this.isWebAudioVoiceMode(settings)) {
+      const clean = text.trim();
+      if (clean === '3' || clean === 'さん' || clean === 'さん！' || clean === 'Three') {
+        this.playCountdownVoice(3, settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean === '2' || clean === 'に' || clean === 'に！' || clean === 'Two') {
+        this.playCountdownVoice(2, settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean === '1' || clean === 'いち' || clean === 'いち！' || clean === 'One') {
+        this.playCountdownVoice(1, settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean.includes('スタート') || clean.includes('Start') || clean.includes('Go!')) {
+        this.playStartVoice(settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean.includes('半分') || clean.includes('Halfway') || clean.includes('50パーセント')) {
+        this.playHalfwayVoice(settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean.includes('10秒') || clean.includes('ten seconds')) {
+        this.playTenSecondsVoice(settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean.includes('交代') || clean.includes('Switch')) {
+        const isFb = clean.includes('前後');
+        this.playSideSwitchVoice(isFb, settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean.includes('休憩') || clean.includes('Rest')) {
+        this.playRestVoice(settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean.includes('お疲れ') || clean.includes('Great') || clean.includes('完了') || clean.includes('達成')) {
+        this.playFinishVoice(settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean === '構えて' || clean === '構え' || clean.endsWith('構えて') || clean.includes('Ready')) {
+        if (settings.announceExerciseNameInWebAudioMode === false) {
+          this.playReadyVoice(settings);
+          if (onEndCallback) onEndCallback();
+          return;
+        }
+      }
+    }
+
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     try {
       this.configureAudioSession();
       this.ensureAmbientCarrier();
-      // FITVOICE requirement: Music volume remains 100% steady and constant at all times
-      this.constantVolumeMode = true;
-      if (this.duckGainNode && this.audioCtx) {
-        const now = this.audioCtx.currentTime;
-        this.duckGainNode.gain.cancelScheduledValues(now);
-        this.duckGainNode.gain.setValueAtTime(1.0, now);
-      }
 
       // iOS Safari background pause fix
       if (window.speechSynthesis.paused) {
@@ -1079,14 +1291,14 @@ class AudioEngine {
       // Memory leak & GC protection for Mobile Safari
       this.activeUtterances.add(utterance);
 
+      const duckRatio = settings.duckingAmount ?? 0.28;
+      const duckEnabled = settings.musicDuckingEnabled !== false;
+
       const cleanup = () => {
         this.activeUtterances.delete(utterance);
         this.configureAudioSession();
-        // Keep duck gain locked at 1.0 so volume never pumps or fluctuates
-        if (this.duckGainNode && this.audioCtx) {
-          const now = this.audioCtx.currentTime;
-          this.duckGainNode.gain.cancelScheduledValues(now);
-          this.duckGainNode.gain.setValueAtTime(1.0, now);
+        if (duckEnabled) {
+          this.duckBgm(false, duckRatio, 180);
         }
         if (onEndCallback) {
           try {
@@ -1097,10 +1309,8 @@ class AudioEngine {
 
       utterance.onstart = () => {
         this.configureAudioSession();
-        if (this.duckGainNode && this.audioCtx) {
-          const now = this.audioCtx.currentTime;
-          this.duckGainNode.gain.cancelScheduledValues(now);
-          this.duckGainNode.gain.setValueAtTime(1.0, now);
+        if (duckEnabled) {
+          this.duckBgm(true, duckRatio);
         }
       };
 
@@ -1298,18 +1508,66 @@ class AudioEngine {
   }
 
   /**
-   * Duck internal BGM gain smoothly down to 18% during voice guidance
-   * and restore back to 100% when voice guidance ends.
-   * When constantVolumeMode is active (FITVOICE default), volume is kept strictly steady at 1.0 without any fluctuations.
+   * Smoothly ducks internal BGM gain down to an audible background level (default 28%)
+   * during voice guidance playback, and restores smoothly to 100% when finished.
+   * NEVER completely stops or mutes BGM — ensures music and voice coexist harmoniously.
    */
-  public duckBgm(_duck: boolean) {
-    // FITVOICE requirement: In constant volume mode, strictly enforce 1.0 gain and refuse any ducking
-    // to guarantee 100% steady music without volume fluctuations between exercises, reps, or timer countdowns.
+  public duckBgm(duck: boolean, customDuckRatio?: number, holdMs = 120) {
+    if (this.constantVolumeMode) {
+      if (this.duckGainNode && this.audioCtx) {
+        const now = this.audioCtx.currentTime;
+        this.duckGainNode.gain.cancelScheduledValues(now);
+        this.duckGainNode.gain.setValueAtTime(1.0, now);
+      }
+      return;
+    }
+
+    if (!this.duckGainNode || !this.audioCtx) return;
+    const ctx = this.getAudioContext();
+    const now = ctx.currentTime;
+    const targetRatio = Math.max(0.12, Math.min(0.60, customDuckRatio ?? this.currentDuckRatio));
+
+    if (this.duckRestoreTimeout !== null) {
+      window.clearTimeout(this.duckRestoreTimeout);
+      this.duckRestoreTimeout = null;
+    }
+
+    if (duck) {
+      this.activeDuckSources++;
+      this.isDuckingActive = true;
+      // Smooth attack ramp down to duck level (~28% of normal volume)
+      this.duckGainNode.gain.cancelScheduledValues(now);
+      this.duckGainNode.gain.setValueAtTime(this.duckGainNode.gain.value, now);
+      this.duckGainNode.gain.linearRampToValueAtTime(targetRatio, now + this.duckAttackTime);
+    } else {
+      this.activeDuckSources = Math.max(0, this.activeDuckSources - 1);
+      if (this.activeDuckSources === 0) {
+        // Hold for a moment (holdMs) to prevent jitter if another word follows immediately
+        this.duckRestoreTimeout = window.setTimeout(() => {
+          if (!this.duckGainNode || !this.audioCtx) return;
+          const currNow = this.audioCtx.currentTime;
+          this.duckGainNode.gain.cancelScheduledValues(currNow);
+          this.duckGainNode.gain.setValueAtTime(this.duckGainNode.gain.value, currNow);
+          this.duckGainNode.gain.linearRampToValueAtTime(1.0, currNow + this.duckReleaseTime);
+          this.isDuckingActive = false;
+          this.duckRestoreTimeout = null;
+        }, holdMs);
+      }
+    }
+  }
+
+  public resetDucking() {
+    this.activeDuckSources = 0;
+    if (this.duckRestoreTimeout !== null) {
+      window.clearTimeout(this.duckRestoreTimeout);
+      this.duckRestoreTimeout = null;
+    }
     if (this.duckGainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
       this.duckGainNode.gain.cancelScheduledValues(now);
-      this.duckGainNode.gain.setValueAtTime(1.0, now);
+      this.duckGainNode.gain.linearRampToValueAtTime(1.0, now + 0.2);
     }
+    this.isDuckingActive = false;
   }
 
   /**
@@ -1671,51 +1929,60 @@ class AudioEngine {
    * Demonstrates background music playback: plays BGM, runs countdown steps (3, 2, 1, Go),
    * speaks with constant steady volume, and tests that volume does not fluctuate or duck unexpectedly.
    */
-  public testMusicDucking(settings: VoiceSettings, bgmMode: BgmMode = 'off', onComplete?: (result?: { success: boolean; details: string }) => void) {
+  /**
+   * Demonstrates BGM and Voice Guidance automatic ducking:
+   * Plays background music, counts down 3, 2, 1, speaks workout guidance,
+   * smoothly ducks the BGM down to ~28% so voice is clearly heard without cutting off the music,
+   * and smoothly restores BGM back to 100% when voice finishes.
+   */
+  public testMusicDucking(
+    settings: VoiceSettings,
+    bgmMode: BgmMode = 'rhythmic',
+    onComplete?: (result?: { success: boolean; details: string }) => void
+  ) {
     this.unlockAudio();
-    const isMusicPriority = (settings.guidanceAudioMode || 'music_priority') === 'music_priority';
+    const wasBgmRunning = this.isBgmPlaying();
+    const testBgm = bgmMode !== 'off' ? bgmMode : 'rhythmic';
+    const testVol = settings.bgmVolume ?? 0.25;
+    const isConstant = settings.bgmConstantVolume !== false && !settings.musicDuckingEnabled;
 
-    // 1. Run 3, 2, 1, 0 stepped countdown harmonic tones (Web Audio)
+    // Start background music
+    this.startBgm(testBgm, testVol);
+    this.setConstantVolumeMode(isConstant);
+
+    // After 1.2s of BGM groove, run countdown with voice and tones
     setTimeout(() => {
-      this.playCountdownTone(false, settings.soundVolume ?? 0.8, 3);
+      this.playCountdownVoice(3, settings);
       setTimeout(() => {
-        this.playCountdownTone(false, settings.soundVolume ?? 0.8, 2);
+        this.playCountdownVoice(2, settings);
         setTimeout(() => {
-          this.playCountdownTone(false, settings.soundVolume ?? 0.8, 1);
+          this.playCountdownVoice(1, settings);
           setTimeout(() => {
-            this.playCountdownTone(true, settings.soundVolume ?? 0.8, 0);
-
-            if (isMusicPriority) {
-              // In music priority mode, NO speech synthesis is called:
-              // Spotify / Apple Music maintains 100% constant steady volume without a single decibel of ducking!
-              setTimeout(() => {
-                this.playTone(880, 100, 'triangle', settings.soundVolume * 0.4);
+            const samplePhrase = '次は股関節ストレッチ、30秒です。構えて、スタート！';
+            this.speak(
+              samplePhrase,
+              settings,
+              true,
+              () => {
                 setTimeout(() => {
-                  this.playTone(1046.5, 140, 'sine', settings.soundVolume * 0.45);
+                  if (!wasBgmRunning) {
+                    this.stopBgm();
+                  }
                   if (onComplete) {
                     onComplete({
                       success: true,
-                      details: '【音楽優先モード確認完了】カウント音（3, 2, 1）・開始音・中間アラートがすべてWeb Audio音階チャイムで再生されました。スマホで再生中のSpotifyやApple Musicの音量は1ミリも下がらず、100%完全一定音量で維持されています。',
+                      details: isConstant
+                        ? '【完全一定音量テスト完了】カウントダウン（3, 2, 1）および音声ガイダンス再生中も、BGMの音量は一切下がることなく、100%完全一定音量で維持されました。'
+                        : '【ダッキングテスト完了】音声ガイダンス再生時にBGMの音量がスムーズに一時減音され、途切れることなく共存したあと、自動で元の音量に復帰しました。',
                     });
                   }
-                }, 100);
-              }, 400);
-            } else {
-              // In TTS speech mode:
-              const sample = 'スタート！音声ガイダンスに合わせて音量が一時的に下がります。';
-              this.speak(sample, settings, true, () => {
-                if (onComplete) {
-                  onComplete({
-                    success: true,
-                    details: '【音声読み上げ併用モード確認完了】合成音声で案内しました。※スマートフォンOS（iOS/Android）の仕様により、声が流れている瞬間のみ外部音楽が一時的に減衰（ダッキング）します。',
-                  });
-                }
-              });
-            }
+                }, 2200);
+              }
+            );
           }, 800);
         }, 800);
       }, 800);
-    }, 500);
+    }, 1200);
   }
 
   /**

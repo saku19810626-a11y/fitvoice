@@ -84,7 +84,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       audioEngine.stopBgm();
     } else {
       audioEngine.startBgm(mode, voiceSettings.bgmVolume ?? 0.25);
-      audioEngine.setConstantVolumeMode(true);
+      const shouldKeepConstant = effectiveVoiceSettings.bgmConstantVolume === true && effectiveVoiceSettings.musicDuckingEnabled === false;
+      audioEngine.setConstantVolumeMode(shouldKeepConstant);
       audioEngine.startBackgroundAudioSession(routine?.name || 'FITVOICE', currentItem?.name);
       audioEngine.setMediaSessionActionHandlers({
         onPlay: () => setIsPaused(false),
@@ -107,8 +108,9 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       audioEngine.enableWakeLock();
     }
 
-    // Set steady constant volume mode (prevents music pumping between exercises or reps)
-    audioEngine.setConstantVolumeMode(true);
+    // Dynamic constant volume vs smooth ducking configuration
+    const shouldKeepConstant = effectiveVoiceSettings.bgmConstantVolume === true && effectiveVoiceSettings.musicDuckingEnabled === false;
+    audioEngine.setConstantVolumeMode(shouldKeepConstant);
 
     // Only start built-in BGM and mediaSession when NOT using external music (off)
     if (liveBgmMode !== 'off') {
@@ -189,34 +191,35 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
 
     const prepConfigSec = effectiveVoiceSettings.prepCountdownSeconds ?? 5;
 
-    if (effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
-      // 音楽優先モード: 音声合成を呼ばずWeb Audio音階チャイムで進行（Spotify等外部音楽の音量が100%一定維持）
+    const shouldKeepConstant = effectiveVoiceSettings.bgmConstantVolume === true && effectiveVoiceSettings.musicDuckingEnabled === false;
+    audioEngine.setConstantVolumeMode(shouldKeepConstant);
+
+    if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
       setRemainingSeconds(prepConfigSec);
       setCurrentReps(0);
       setIsPaused(false);
       announcedRefs.current.clear();
-      audioEngine.configureAudioSession();
-      audioEngine.ensureAmbientCarrier();
-      audioEngine.setConstantVolumeMode(true);
       isAnnouncingPrepRef.current = false;
     } else {
-      // 音声読み上げ併用モード: 種目案内が話し終わるまで待機
-      const speechSec = audioEngine.estimateSpeechDurationSeconds(prepPhrase, effectiveVoiceSettings);
-      const minNeededSec = Math.ceil(speechSec) + 3;
-      const effectivePrepSec = Math.max(prepConfigSec, minNeededSec);
+      const speechSec = effectiveVoiceSettings.announceExerciseNameInWebAudioMode !== false
+        ? audioEngine.estimateSpeechDurationSeconds(prepPhrase, effectiveVoiceSettings)
+        : 1.0;
+      const effectivePrepSec = Math.max(prepConfigSec, Math.ceil(speechSec) + 2);
 
       setRemainingSeconds(effectivePrepSec);
       setCurrentReps(0);
       setIsPaused(false);
       announcedRefs.current.clear();
-      audioEngine.configureAudioSession();
-      audioEngine.ensureAmbientCarrier();
-      audioEngine.setConstantVolumeMode(true);
 
-      isAnnouncingPrepRef.current = true;
-      audioEngine.speak(prepPhrase, effectiveVoiceSettings, true, () => {
+      if (effectiveVoiceSettings.announceExerciseNameInWebAudioMode !== false) {
+        isAnnouncingPrepRef.current = true;
+        audioEngine.speak(prepPhrase, effectiveVoiceSettings, true, () => {
+          isAnnouncingPrepRef.current = false;
+        });
+      } else {
         isAnnouncingPrepRef.current = false;
-      });
+        audioEngine.playReadyVoice(effectiveVoiceSettings);
+      }
     }
   };
 
@@ -260,9 +263,15 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             if (effectiveVoiceSettings.soundEffects !== false) {
               audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume, nextCount);
             }
-            if (effectiveVoiceSettings.announceMilestones && effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
-              const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, nextCount);
-              audioEngine.speak(countCall, effectiveVoiceSettings, true);
+            if (effectiveVoiceSettings.announceMilestones) {
+              if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
+                // Beep tone only
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+                const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, nextCount);
+                audioEngine.speak(countCall, effectiveVoiceSettings, true);
+              } else {
+                audioEngine.playCountdownVoice(nextCount, effectiveVoiceSettings);
+              }
             }
           }
           return nextCount;
@@ -279,14 +288,16 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           if (next === half && !announcedRefs.current.has('half')) {
             announcedRefs.current.add('half');
             if (effectiveVoiceSettings.announceMilestones) {
-              if (effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+              if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
                 audioEngine.playTone(880, 100, 'triangle', effectiveVoiceSettings.soundVolume * 0.4);
                 setTimeout(() => {
                   audioEngine.playTone(1046.5, 140, 'sine', effectiveVoiceSettings.soundVolume * 0.45);
                 }, 90);
-              } else {
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
                 const halfCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'half');
                 audioEngine.speak(halfCall, effectiveVoiceSettings, false);
+              } else {
+                audioEngine.playHalfwayVoice(effectiveVoiceSettings);
               }
             }
           }
@@ -295,23 +306,31 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           if (next === 10 && !announcedRefs.current.has('10sec') && currentItem.durationSeconds > 18) {
             announcedRefs.current.add('10sec');
             if (effectiveVoiceSettings.announceMilestones) {
-              if (effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+              if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
                 audioEngine.playTone(659.25, 120, 'triangle', effectiveVoiceSettings.soundVolume * 0.4);
-              } else {
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
                 const tenCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'tenSec');
                 audioEngine.speak(tenCall, effectiveVoiceSettings, false);
+              } else {
+                audioEngine.playTenSecondsVoice(effectiveVoiceSettings);
               }
             }
           }
 
-          // 3, 2, 1 countdown (stepped harmonic cues guarantee zero ducking of background music)
+          // 3, 2, 1 countdown
           if (next <= 3 && next >= 1) {
             if (effectiveVoiceSettings.soundEffects !== false) {
               audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume, next);
             }
-            if (effectiveVoiceSettings.announceMilestones && effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
-              const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, next);
-              audioEngine.speak(countCall, effectiveVoiceSettings, true);
+            if (effectiveVoiceSettings.announceMilestones) {
+              if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
+                // Beep tone only
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+                const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, next);
+                audioEngine.speak(countCall, effectiveVoiceSettings, true);
+              } else {
+                audioEngine.playCountdownVoice(next, effectiveVoiceSettings);
+              }
             }
           }
 
@@ -326,15 +345,17 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
               setPhase('side_switch');
               announcedRefs.current.clear();
 
-              if (effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+              if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
                 audioEngine.playTone(783.99, 140, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
                 setTimeout(() => {
                   audioEngine.playTone(1046.5, 180, 'sine', effectiveVoiceSettings.soundVolume * 0.5);
                 }, 110);
-              } else {
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
                 const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
                 const sideCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
                 audioEngine.speak(sideCall, effectiveVoiceSettings, true);
+              } else {
+                audioEngine.playSideSwitchVoice(currentItem.sideType === 'front_back', effectiveVoiceSettings);
               }
 
               const switchSec =
@@ -358,9 +379,13 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
         setRemainingSeconds((prev) => {
           if (prev <= 1) {
             audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume, 0);
-            if (effectiveVoiceSettings.guidanceAudioMode !== 'music_priority') {
+            if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
+              // Beep tone only
+            } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
               const call = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'start');
               audioEngine.speak(call, effectiveVoiceSettings, true);
+            } else {
+              audioEngine.playStartVoice(effectiveVoiceSettings);
             }
             setPhase('active');
             if (currentItem.type === 'time') {
@@ -373,6 +398,13 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           const nextCount = prev - 1;
           if (nextCount <= 3 && nextCount >= 1) {
             audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume, nextCount);
+            if (effectiveVoiceSettings.guidanceAudioMode !== 'chime_only') {
+              if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+                audioEngine.speak(String(nextCount), effectiveVoiceSettings, true);
+              } else {
+                audioEngine.playCountdownVoice(nextCount, effectiveVoiceSettings);
+              }
+            }
           }
           return nextCount;
         });
@@ -457,11 +489,13 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
         if (!isFinalRep) {
           audioEngine.speakRepCount(next, currentItem.targetReps, effectiveVoiceSettings);
         } else {
-          if (effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+          if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
             audioEngine.playRepTone(effectiveVoiceSettings.soundVolume);
-          } else {
+          } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
             const finalCount = audioEngine.getRepPhonetic(next, effectiveVoiceSettings.phraseStyle);
             audioEngine.speak(finalCount, effectiveVoiceSettings, true);
+          } else {
+            audioEngine.playRepVoice(next, currentItem.targetReps, effectiveVoiceSettings);
           }
         }
 
@@ -474,14 +508,18 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             setCurrentSide('second');
             setPhase('side_switch');
             announcedRefs.current.clear();
-            if (effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+            if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
               audioEngine.playSideSwitchChime(effectiveVoiceSettings.soundVolume);
-            } else {
+            } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
               const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
               const sideCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
               // Brief 350ms delay after final count and chime so words don't step on each other
               window.setTimeout(() => {
                 audioEngine.speak(sideCall, effectiveVoiceSettings, true);
+              }, 350);
+            } else {
+              window.setTimeout(() => {
+                audioEngine.playSideSwitchVoice(currentItem.sideType === 'front_back', effectiveVoiceSettings);
               }, 350);
             }
             const switchSec =
@@ -531,25 +569,26 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       setRemainingSeconds(intervalSec);
       announcedRefs.current.clear();
       audioEngine.configureAudioSession();
-      audioEngine.setConstantVolumeMode(true);
 
       if (hasMoreSets) {
         hasAnnouncedInRestRef.current = true;
-        if (effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+        if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
           audioEngine.playTone(523.25, 180, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
-        } else {
+        } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
           const targetNotice = `第${currentSet + 1}セット準備`;
           const restCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'rest', {
             targetNotice,
             intervalSec,
           });
           audioEngine.speak(restCall, effectiveVoiceSettings, true);
+        } else {
+          audioEngine.playRestVoice(effectiveVoiceSettings);
         }
       } else if (hasMoreItems && routine) {
         hasAnnouncedInRestRef.current = true;
-        if (effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+        if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
           audioEngine.playTone(523.25, 180, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
-        } else {
+        } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
           const nextItem = routine.items[nextIdx];
           const nextSets = nextItem.sets || 1;
           const nextSetNotice = nextSets > 1 ? '第1セット' : '';
@@ -560,6 +599,8 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             intervalSec,
           });
           audioEngine.speak(restCall, effectiveVoiceSettings, true);
+        } else {
+          audioEngine.playRestVoice(effectiveVoiceSettings);
         }
       }
     } else {
@@ -593,12 +634,18 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       origin: { y: 0.6 },
     });
 
-    // 3. Voice announcement after fanfare chord rings out cleanly (only in speech mode)
-    if (effectiveVoiceSettings.guidanceAudioMode !== 'music_priority') {
+    // 3. Voice announcement after fanfare chord rings out cleanly
+    if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
+      // Fanfare only
+    } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
       const routineName = routine?.name || 'メニュー';
       window.setTimeout(() => {
         const completeCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'completed', { routineName });
         audioEngine.speak(completeCall, effectiveVoiceSettings, true);
+      }, 750);
+    } else {
+      window.setTimeout(() => {
+        audioEngine.playFinishVoice(effectiveVoiceSettings);
       }, 750);
     }
   };
