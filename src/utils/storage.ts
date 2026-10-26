@@ -11,11 +11,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
     description: '運動前のウォーミングアップ・関節可動域を広げるダイナミックストレッチ',
     createdAt: 1700000000000,
     voice: {
-      useCustomVoice: true,
-      voiceCharacter: 'energetic',
-      speechRate: 0.88,
-      speechPitch: 0.82,
-      phraseStyle: 'japanese_number',
+      useCustomVoice: false, // アプリ標準の音声設定に従う（ユーザーが設定した声・速度・高さをそのまま使用）
     },
     items: [
       {
@@ -124,11 +120,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
     description: 'プランクとバランス動作でブレないインナーマッスルを作る',
     createdAt: 1700000000001,
     voice: {
-      useCustomVoice: true,
-      voiceCharacter: 'strict',
-      speechRate: 0.80,
-      speechPitch: 0.62,
-      phraseStyle: 'japanese_number',
+      useCustomVoice: false, // アプリ標準の音声設定に従う
     },
     items: [
       {
@@ -209,11 +201,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
     description: '股関節と背中・下半身を緩めて睡眠の質を高める',
     createdAt: 1700000000002,
     voice: {
-      useCustomVoice: true,
-      voiceCharacter: 'calm',
-      speechRate: 0.76,
-      speechPitch: 0.88,
-      phraseStyle: 'japanese_number',
+      useCustomVoice: false, // アプリ標準の音声設定に従う
     },
     items: [
       {
@@ -335,24 +323,24 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   enabled: true,
   voiceURI: '',
-  speechRate: 1.05, // カウント前に読み上げが確実に終わる標準推奨速度 (キレが良く心地よいテンポ)
-  speechPitch: 1.05,
+  speechRate: 1.0, // 自然な聞き取りやすい標準速度
+  speechPitch: 1.0, // 自然な標準の高さ
   speechVolume: 1.0,
   phraseStyle: 'japanese_number', // いち, に, さん...
   announceMilestones: true, // "半分経過", "残り10秒", "3, 2, 1"
   announceRemainingReps: true, // 「あと2回」「ラスト1回」のアナウンス
   announceSides: true, // "反対側に交代" / "前後に交代"
   announceNextExerciseInRest: true, // 休憩中に次の種目名を読み上げる
-  voiceCharacter: 'natural',
+  voiceCharacter: 'natural', // 標準クリアボイス
   defaultSideSwitchSeconds: 5, // 左右・前後交代の基本移行秒数
   prepCountdownSeconds: 5, // 種目開始前の準備・構え秒数
   soundEffects: true,
   soundVolume: 0.8,
   keepScreenAwake: true,
-  musicDuckingEnabled: false, // どんな時も音楽は一定音量（ダッキングを防止）
+  musicDuckingEnabled: false, // どんな時も音楽は一定音量
   duckingAmount: 0.28,
-  bgmConstantVolume: true, // FITVOICE起動中は常に完全一定音量モード（音量の上下動を防止）
-  guidanceAudioMode: 'webaudio_voice', // Web Audio声のガイダンス (外部音楽・内蔵BGMともに完全一定音量)
+  bgmConstantVolume: true, // FITVOICE起動中は常に完全一定音量モード
+  guidanceAudioMode: 'tts_speech', // 端末合成音声読み上げ（自然な標準日本語音声ガイダンス）
   announceExerciseNameInWebAudioMode: true,
   bgmMode: 'off',
   bgmVolume: 0.25,
@@ -463,17 +451,29 @@ export class StorageService {
   }
 
   /**
-   * Completely force resets stored routines and settings to the latest code defaults.
-   * Wipes any stale or outdated cached training items.
+   * Completely force resets stored routines to the latest code defaults.
+   * Wipes stale cached routine items while PRESERVING the user's voice settings.
    */
   public static forceResetToLatestCodebaseDefaults(): CustomRoutine[] {
     try {
       this.saveRoutines(DEFAULT_ROUTINES);
-      this.saveVoiceSettings(DEFAULT_VOICE_SETTINGS);
+      // NOTE: Do not overwrite the user's custom voice settings!
       localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
       return DEFAULT_ROUTINES;
     } catch {
       return DEFAULT_ROUTINES;
+    }
+  }
+
+  /**
+   * Resets voice settings back to the standard natural trainer defaults.
+   */
+  public static resetVoiceSettingsToStandard(): VoiceSettings {
+    try {
+      this.saveVoiceSettings(DEFAULT_VOICE_SETTINGS);
+      return DEFAULT_VOICE_SETTINGS;
+    } catch {
+      return DEFAULT_VOICE_SETTINGS;
     }
   }
 
@@ -506,25 +506,18 @@ export class StorageService {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (!data) return DEFAULT_VOICE_SETTINGS;
       const parsed = JSON.parse(data);
-      // Upgrade previous slow 0.85 default to brisk 1.05 so readouts finish crisply before count
-      if (parsed.speechRate === undefined || parsed.speechRate <= 0.88) {
-        parsed.speechRate = 1.05;
+      // Recover from temporary webaudio_voice test mode back to natural TTS speech
+      if (!parsed.guidanceAudioMode || parsed.guidanceAudioMode === 'webaudio_voice') {
+        parsed.guidanceAudioMode = 'tts_speech';
       }
-      // FITVOICE requirement: どんな時も音楽は100%完全一定音量で維持
       if (parsed.bgmConstantVolume === undefined) {
         parsed.bgmConstantVolume = true;
       }
       if (parsed.musicDuckingEnabled === undefined) {
         parsed.musicDuckingEnabled = false;
       }
-      if (parsed.duckingAmount === undefined) {
-        parsed.duckingAmount = 0.28;
-      }
-      if (!parsed.guidanceAudioMode || parsed.guidanceAudioMode === 'music_priority') {
-        parsed.guidanceAudioMode = 'webaudio_voice';
-      }
-      if (parsed.bgmMode === undefined) {
-        parsed.bgmMode = 'off';
+      if (parsed.voiceCharacter === undefined) {
+        parsed.voiceCharacter = 'natural';
       }
       return { ...DEFAULT_VOICE_SETTINGS, ...parsed };
     } catch {

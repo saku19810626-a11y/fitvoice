@@ -248,10 +248,17 @@ export default function App() {
 
   const handleForceUpdateToLatest = async () => {
     try {
-      // 1. Force update stored routines & settings to latest codebase defaults
+      // 1. Force update stored routines to latest codebase defaults (preserves user voice settings)
       const latest = StorageService.forceResetToLatestCodebaseDefaults();
       setRoutines(latest);
-      setVoiceSettings(DEFAULT_VOICE_SETTINGS);
+
+      // Ensure any stale webaudio_voice mode is recovered back to natural TTS speech
+      const currentVoice = StorageService.getVoiceSettings();
+      if (currentVoice.guidanceAudioMode === 'webaudio_voice') {
+        const repairedVoice = { ...currentVoice, guidanceAudioMode: 'tts_speech' as const };
+        StorageService.saveVoiceSettings(repairedVoice);
+        setVoiceSettings(repairedVoice);
+      }
 
       // 2. Upload latest routines to Firestore cloud
       lastLocalEditTimeRef.current = Date.now();
@@ -325,7 +332,6 @@ export default function App() {
             onSyncLatestDefaults={() => {
               const latest = StorageService.forceResetToLatestCodebaseDefaults();
               setRoutines(latest);
-              setVoiceSettings(DEFAULT_VOICE_SETTINGS);
               CloudSyncService.uploadAllRoutines(syncKey, latest);
               setToastMessage('最新のトレーニング種目内容に同期しました！');
               setTimeout(() => setToastMessage(null), 3500);

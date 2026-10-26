@@ -730,9 +730,8 @@ class AudioEngine {
    * Both 'webaudio_voice' and legacy 'music_priority' benefit from this zero-ducking voice engine.
    */
   public isWebAudioVoiceMode(settings?: VoiceSettings): boolean {
-    if (!settings) return true;
-    const mode = settings.guidanceAudioMode || 'webaudio_voice';
-    return mode === 'webaudio_voice' || mode === 'music_priority';
+    if (!settings) return false;
+    return settings.guidanceAudioMode === 'webaudio_voice';
   }
 
   /**

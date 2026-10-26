@@ -79,13 +79,19 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [isForceUpdating, setIsForceUpdating] = useState(false);
   const [instantSyncMsg, setInstantSyncMsg] = useState<string | null>(null);
 
+  const handleResetVoiceToStandard = () => {
+    update(DEFAULT_VOICE_SETTINGS);
+    setActivePresetId('natural');
+    audioEngine.speak('音声設定を標準の女性ボイスに戻しました。１、２、３、スタート！', DEFAULT_VOICE_SETTINGS);
+  };
+
   const handleInstantSyncMenuOnly = async () => {
     try {
       const latest = StorageService.forceResetToLatestCodebaseDefaults();
       if (onRoutinesSynced) {
         onRoutinesSynced(latest);
       }
-      onUpdateSettings(DEFAULT_VOICE_SETTINGS);
+      // Note: Preserve user's voice settings!
       await CloudSyncService.uploadAllRoutines(syncKey, latest);
       setInstantSyncMsg('最新の種目内容（動的7種目・体幹5種目・静的8種目）を即時反映しました！');
       setTimeout(() => setInstantSyncMsg(null), 4000);
@@ -329,16 +335,28 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </p>
           </div>
 
-          <button
-            onClick={() => update({ enabled: !settings.enabled })}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              settings.enabled
-                ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-                : 'bg-slate-800 text-slate-400'
-            }`}
-          >
-            {settings.enabled ? '音声 ON' : '音声 OFF'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleResetVoiceToStandard}
+              className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1 active:scale-95 transition-all shadow-sm"
+              title="初期推奨の女性標準ボイス・速度1.0xに戻す"
+            >
+              <RotateCcw className="w-3 h-3 text-cyan-400" />
+              <span>標準に戻す</span>
+            </button>
+
+            <button
+              onClick={() => update({ enabled: !settings.enabled })}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                settings.enabled
+                  ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                  : 'bg-slate-800 text-slate-400'
+              }`}
+            >
+              {settings.enabled ? '音声 ON' : '音声 OFF'}
+            </button>
+          </div>
         </div>
 
         {/* 1. Voice Tone Selection (Simple 3 options: Standard, Male, Female) */}
@@ -796,12 +814,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             <div className="grid grid-cols-1 gap-2.5">
-              {/* Option A: Guaranteed Constant Volume Web Audio Voice */}
+              {/* Option A: Recommended Natural TTS Speech Mode */}
               <button
                 type="button"
-                onClick={() => update({ guidanceAudioMode: 'webaudio_voice', bgmConstantVolume: true, musicDuckingEnabled: false })}
+                onClick={() => update({ guidanceAudioMode: 'tts_speech' })}
                 className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
-                  (settings.guidanceAudioMode || 'webaudio_voice') === 'webaudio_voice' || settings.guidanceAudioMode === 'music_priority'
+                  settings.guidanceAudioMode === 'tts_speech' || !settings.guidanceAudioMode
                     ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
                 }`}
@@ -809,28 +827,25 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>完全一定音量モード（声の案内あり・ダッキング完全ゼロ・推奨）</span>
+                    <span>自然な音声ガイダンス（端末合成音声・推奨）</span>
                   </span>
-                  {((settings.guidanceAudioMode || 'webaudio_voice') === 'webaudio_voice' || settings.guidanceAudioMode === 'music_priority') && (
+                  {(settings.guidanceAudioMode === 'tts_speech' || !settings.guidanceAudioMode) && (
                     <span className="text-[9px] bg-emerald-500/30 text-emerald-300 font-bold px-2 py-0.5 rounded-md">
-                      推奨・選択中
+                      推奨・標準
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-emerald-200/90 leading-relaxed pl-6">
-                  カウントダウン（3, 2, 1）や開始合図・交代・中間アラートを人の声（Web Audio）で再生。
-                  <strong className="text-white block mt-0.5 font-bold">
-                    ★どんな時も音楽（Spotifyや内蔵BGM）の音量は1ミリも下がりません（100%完全一定音量・ダッキング完全遮断）。
-                  </strong>
+                <p className="text-[11px] text-slate-300 leading-relaxed pl-6">
+                  端末の自然な日本語音声（Kyoko、Otoya、標準音声）で、種目名、カウント、中間合図、交代をクリアに読み上げます。
                 </p>
               </button>
 
-              {/* Option B: TTS Speech Mode */}
+              {/* Option B: Guaranteed Constant Volume Web Audio Voice */}
               <button
                 type="button"
-                onClick={() => update({ guidanceAudioMode: 'tts_speech' })}
+                onClick={() => update({ guidanceAudioMode: 'webaudio_voice', bgmConstantVolume: true, musicDuckingEnabled: false })}
                 className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
-                  settings.guidanceAudioMode === 'tts_speech'
+                  settings.guidanceAudioMode === 'webaudio_voice'
                     ? 'bg-indigo-500/20 border-indigo-500 text-white shadow-sm ring-1 ring-indigo-500/40'
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
                 }`}
@@ -838,16 +853,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <Volume2 className="w-4 h-4 text-indigo-400" />
-                    <span>端末合成音声モード（全種目名読み上げ）</span>
+                    <span>完全一定音量Web Audioモード（外部音楽ダッキング防止）</span>
                   </span>
-                  {settings.guidanceAudioMode === 'tts_speech' && (
+                  {settings.guidanceAudioMode === 'webaudio_voice' && (
                     <span className="text-[9px] bg-indigo-500/30 text-indigo-300 font-bold px-2 py-0.5 rounded-md">
                       選択中
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed pl-6">
-                  端末の合成音声（Kyoko, Otoya等）で種目名やカスタムテキストを読み上げます（※スマホOSの仕様により発話中のみ外部音楽が一時減音されます）。
+                  カウントダウン（3, 2, 1）や開始合図をWeb Audioボイスクリップで再生。Spotify等の外部音楽の音量を絶対に1ミリも下げたくない方向け。
                 </p>
               </button>
 
@@ -864,7 +879,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <Music className="w-4 h-4 text-cyan-400" />
-                    <span>電子チャイム音のみ（完全一定音量・声なし）</span>
+                    <span>電子チャイム音のみ（声なし）</span>
                   </span>
                   {settings.guidanceAudioMode === 'chime_only' && (
                     <span className="text-[9px] bg-cyan-500/30 text-cyan-300 font-bold px-2 py-0.5 rounded-md">
