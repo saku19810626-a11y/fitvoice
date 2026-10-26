@@ -24,8 +24,8 @@ export default function App() {
   const [syncKey, setSyncKey] = useState<string>(getOrCreateSyncKey());
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(true);
 
-  // Track the timestamp of local user edits to prevent stale cloud overwrite
-  const lastLocalEditTimeRef = useRef<number>(Date.now());
+  // Track the timestamp of local user edits to prevent stale cloud overwrite (initialized to 0 so cloud snapshot is accepted)
+  const lastLocalEditTimeRef = useRef<number>(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Player & Editor Modal States
@@ -246,6 +246,50 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const handleForceUpdateToLatest = async () => {
+    try {
+      // 1. Force update stored routines & settings to latest codebase defaults
+      const latest = StorageService.forceResetToLatestCodebaseDefaults();
+      setRoutines(latest);
+      setVoiceSettings(DEFAULT_VOICE_SETTINGS);
+
+      // 2. Upload latest routines to Firestore cloud
+      lastLocalEditTimeRef.current = Date.now();
+      await CloudSyncService.uploadAllRoutines(syncKey, latest);
+
+      // 3. Clear Service Workers & all CacheStorage caches
+      if (typeof window !== 'undefined') {
+        if ('serviceWorker' in navigator) {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          for (const reg of registrations) {
+            await reg.unregister();
+          }
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          for (const key of keys) {
+            await caches.delete(key);
+          }
+        }
+      }
+
+      setToastMessage('最新プログラムと種目内容に完全更新しました！再読み込み中…');
+
+      // 4. Force browser to reload with cache buster
+      setTimeout(() => {
+        if (typeof window !== 'undefined') {
+          const cleanPath = window.location.origin + window.location.pathname;
+          window.location.replace(`${cleanPath}?v=${Date.now()}`);
+        }
+      }, 500);
+    } catch (e) {
+      console.error('handleForceUpdateToLatest error:', e);
+      if (typeof window !== 'undefined') {
+        window.location.reload();
+      }
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-emerald-500/30 selection:text-emerald-300">
       {/* Top Header */}
@@ -278,6 +322,14 @@ export default function App() {
             onMoveRoutine={handleMoveRoutine}
             voiceSettings={voiceSettings}
             onUpdateRoutineVoice={handleUpdateRoutineVoice}
+            onSyncLatestDefaults={() => {
+              const latest = StorageService.forceResetToLatestCodebaseDefaults();
+              setRoutines(latest);
+              setVoiceSettings(DEFAULT_VOICE_SETTINGS);
+              CloudSyncService.uploadAllRoutines(syncKey, latest);
+              setToastMessage('最新のトレーニング種目内容に同期しました！');
+              setTimeout(() => setToastMessage(null), 3500);
+            }}
           />
         )}
 
@@ -294,6 +346,7 @@ export default function App() {
             settings={voiceSettings}
             onUpdateSettings={handleUpdateVoiceSettings}
             onResetData={handleResetData}
+            onForceUpdateToLatest={handleForceUpdateToLatest}
             onOpenSharePhone={() => setIsSharePhoneOpen(true)}
             onOpenSmartphoneVoiceGuide={() => setIsSmartphoneVoiceModalOpen(true)}
             syncKey={syncKey}

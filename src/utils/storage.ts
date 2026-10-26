@@ -358,6 +358,8 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   bgmVolume: 0.25,
 };
 
+export const CODEBASE_CONTENT_VERSION = 'v3.3.2_20261026_music_constant';
+
 const STORAGE_KEYS = {
   ROUTINES: 'fitvoice_custom_routines_v3',
   SETTINGS: 'fitvoice_voice_settings_v3',
@@ -365,6 +367,7 @@ const STORAGE_KEYS = {
   RECENT_SECONDS: 'fitvoice_recent_seconds',
   RECENT_REPS: 'fitvoice_recent_reps',
   CUSTOM_PHONETICS: 'fitvoice_custom_phonetics_v1',
+  CONTENT_VERSION: 'fitvoice_content_version',
 };
 
 export const DEFAULT_RECENT_SECONDS = [10, 15, 20, 30, 45, 60];
@@ -372,20 +375,40 @@ export const DEFAULT_RECENT_REPS = [5, 10, 15, 20, 30];
 
 export class StorageService {
   /**
+   * Synchronizes stored routines with the latest codebase default routines.
+   * Updates built-in system routines to the latest definitions while keeping user-created custom routines.
+   */
+  public static syncWithCodebaseDefaults(currentRoutines: CustomRoutine[]): CustomRoutine[] {
+    const defaultIds = new Set(DEFAULT_ROUTINES.map((d) => d.id));
+    const userCustomRoutines = currentRoutines.filter((r) => !defaultIds.has(r.id));
+    // The latest default routines from code + any user custom routines
+    return [...DEFAULT_ROUTINES, ...userCustomRoutines];
+  }
+
+  /**
    * Retrieves the current routines.
-   * Priority:
-   * 1. The active storage key (fitvoice_custom_routines_v3)
-   * 2. The backup key (fitvoice_backup_routines)
-   * 3. Standard DEFAULT_ROUTINES (the user's customized routines)
+   * Auto-migrates to latest code defaults when a new version is detected.
    */
   public static getRoutines(): CustomRoutine[] {
     try {
+      const storedVersion = localStorage.getItem(STORAGE_KEYS.CONTENT_VERSION);
+      const isNewCodeVersion = storedVersion !== CODEBASE_CONTENT_VERSION;
+
       // 1. Primary: ALWAYS read active key first!
       const data = localStorage.getItem(STORAGE_KEYS.ROUTINES);
       if (data) {
         try {
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed) && parsed.length > 0) {
+            // When updated code is deployed to GitHub/Vercel, automatically update
+            // the system default routines with the newest items from code!
+            if (isNewCodeVersion) {
+              const updated = this.syncWithCodebaseDefaults(parsed);
+              this.saveRoutines(updated);
+              localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
+              return updated;
+            }
+
             return parsed.map((r: CustomRoutine) => ({
               ...r,
               items: (r.items || []).map((it: any) => ({
@@ -422,14 +445,32 @@ export class StorageService {
                     : (it.restSeconds ?? 5),
               })),
             }));
-            this.saveRoutines(normalized);
-            return normalized;
+            const updated = isNewCodeVersion ? this.syncWithCodebaseDefaults(normalized) : normalized;
+            this.saveRoutines(updated);
+            localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
+            return updated;
           }
         } catch {}
       }
 
       // 3. Default fallback: User's customized routines
       this.saveRoutines(DEFAULT_ROUTINES);
+      localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
+      return DEFAULT_ROUTINES;
+    } catch {
+      return DEFAULT_ROUTINES;
+    }
+  }
+
+  /**
+   * Completely force resets stored routines and settings to the latest code defaults.
+   * Wipes any stale or outdated cached training items.
+   */
+  public static forceResetToLatestCodebaseDefaults(): CustomRoutine[] {
+    try {
+      this.saveRoutines(DEFAULT_ROUTINES);
+      this.saveVoiceSettings(DEFAULT_VOICE_SETTINGS);
+      localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
       return DEFAULT_ROUTINES;
     } catch {
       return DEFAULT_ROUTINES;

@@ -34,13 +34,19 @@ import {
   audioEngine,
   BUILTIN_PHONETIC_DICTIONARY,
 } from '../../utils/audioEngine';
-import { StorageService } from '../../utils/storage';
+import {
+  StorageService,
+  DEFAULT_ROUTINES,
+  DEFAULT_VOICE_SETTINGS,
+  CODEBASE_CONTENT_VERSION,
+} from '../../utils/storage';
 import { CloudSyncService } from '../../utils/firebaseSync';
 
 interface SettingsTabProps {
   settings: VoiceSettings;
   onUpdateSettings: (settings: VoiceSettings) => void;
   onResetData: () => void;
+  onForceUpdateToLatest?: () => Promise<void>;
   onOpenSharePhone?: () => void;
   onOpenSmartphoneVoiceGuide?: () => void;
   syncKey?: string;
@@ -53,6 +59,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   settings,
   onUpdateSettings,
   onResetData,
+  onForceUpdateToLatest,
   onOpenSharePhone,
   onOpenSmartphoneVoiceGuide,
   syncKey = 'fit-main',
@@ -69,6 +76,23 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [isSyncingDownload, setIsSyncingDownload] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const [voiceScanMsg, setVoiceScanMsg] = useState<string | null>(null);
+  const [isForceUpdating, setIsForceUpdating] = useState(false);
+  const [instantSyncMsg, setInstantSyncMsg] = useState<string | null>(null);
+
+  const handleInstantSyncMenuOnly = async () => {
+    try {
+      const latest = StorageService.forceResetToLatestCodebaseDefaults();
+      if (onRoutinesSynced) {
+        onRoutinesSynced(latest);
+      }
+      onUpdateSettings(DEFAULT_VOICE_SETTINGS);
+      await CloudSyncService.uploadAllRoutines(syncKey, latest);
+      setInstantSyncMsg('最新の種目内容（動的7種目・体幹5種目・静的8種目）を即時反映しました！');
+      setTimeout(() => setInstantSyncMsg(null), 4000);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   const handleRefreshVoices = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -1133,49 +1157,103 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       </div>
 
-      {/* App Version & Force Cache Refresh */}
-      <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/40 rounded-3xl border border-slate-800 p-6 space-y-4 shadow-xl">
+      {/* App Version & Force Full Update */}
+      <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/40 rounded-3xl border border-indigo-500/30 p-6 space-y-4 shadow-xl">
         <div className="flex items-start justify-between">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-white">アプリバージョン</span>
               <span className="text-[10px] bg-emerald-500/20 text-emerald-400 font-mono font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
-                v3.3.0 (自然BGMダッキング・音声共存対応版)
+                v3.3.2 (完全一定音量・最新種目同期版)
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              GitHubやVercelでデプロイした後にスマートフォンで旧画面や旧メニューが表示される場合、スマホのブラウザやPWAキャッシュが古いデータを保持していることが原因です。
+            <p className="text-[11px] text-slate-300 leading-relaxed pt-1">
+              <span className="text-amber-400 font-semibold">【スマホで旧データが表示される原因】</span><br />
+              スマホの「ホーム画面に追加（PWA）」したアプリは、通信量を抑えるため端末内にオフラインキャッシュとローカルデータを強固に保持します。そのためGitHub/Vercelで最新コードを公開しても、スマホ側が過去の保存データを優先表示してしまいます。
             </p>
           </div>
         </div>
 
+        {/* Current Codebase Default Routine Contents Summary */}
+        <div className="bg-slate-950/70 rounded-2xl p-3 border border-slate-800 space-y-1.5 text-[11px]">
+          <div className="text-slate-400 font-bold flex items-center justify-between">
+            <span>最新コードに含まれる規定メニュー：</span>
+            <span className="text-emerald-400 font-mono">全3メニュー / 20種目</span>
+          </div>
+          <div className="grid grid-cols-1 gap-1 text-[11px] text-slate-300 pl-1">
+            <div className="flex items-center justify-between">
+              <span>・動的ストレッチ（スイングアームロール、前出しランジ等）</span>
+              <span className="font-bold text-cyan-400">7種目</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>・体幹トレーニング（フロントプランク、片脚バランス等）</span>
+              <span className="font-bold text-cyan-400">5種目</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>・静的ストレッチ（肩腕引き寄せ、股関節ハム等）</span>
+              <span className="font-bold text-cyan-400">8種目</span>
+            </div>
+          </div>
+        </div>
+
+        {instantSyncMsg && (
+          <div className="text-[11px] text-center font-bold text-emerald-300 bg-emerald-500/20 py-2 px-3 rounded-xl border border-emerald-500/30 animate-in fade-in">
+            ✓ {instantSyncMsg}
+          </div>
+        )}
+
+        {/* Action 1: Instant In-App Data Sync (No Reload Required) */}
         <button
           type="button"
+          onClick={handleInstantSyncMenuOnly}
+          className="w-full py-3 px-4 rounded-xl bg-indigo-600/90 hover:bg-indigo-600 text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md shadow-indigo-600/20 border border-indigo-500/30"
+        >
+          <Sparkles className="w-4 h-4 text-amber-300" />
+          <span>⚡ 画面再読み込みなしで種目データのみ最新版に上書き反映</span>
+        </button>
+
+        {/* Action 2: Full Force Update (SW, Cache, Storage, Hard Reload) */}
+        <button
+          type="button"
+          disabled={isForceUpdating}
           onClick={async () => {
+            setIsForceUpdating(true);
             try {
-              if (typeof window !== 'undefined') {
-                if ('serviceWorker' in navigator) {
-                  const registrations = await navigator.serviceWorker.getRegistrations();
-                  for (const reg of registrations) {
-                    await reg.unregister();
-                  }
+              if (onForceUpdateToLatest) {
+                await onForceUpdateToLatest();
+              } else {
+                const latest = StorageService.forceResetToLatestCodebaseDefaults();
+                if (onRoutinesSynced) {
+                  onRoutinesSynced(latest);
                 }
-                if ('caches' in window) {
-                  const keys = await caches.keys();
-                  for (const key of keys) {
-                    await caches.delete(key);
+                onUpdateSettings(DEFAULT_VOICE_SETTINGS);
+                await CloudSyncService.uploadAllRoutines(syncKey, latest);
+
+                if (typeof window !== 'undefined') {
+                  if ('serviceWorker' in navigator) {
+                    const registrations = await navigator.serviceWorker.getRegistrations();
+                    for (const reg of registrations) {
+                      await reg.unregister();
+                    }
                   }
+                  if ('caches' in window) {
+                    const keys = await caches.keys();
+                    for (const key of keys) {
+                      await caches.delete(key);
+                    }
+                  }
+                  const cleanPath = window.location.origin + window.location.pathname;
+                  window.location.replace(`${cleanPath}?v=${Date.now()}`);
                 }
-                window.location.reload();
               }
             } catch {
               window.location.reload();
             }
           }}
-          className="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md"
+          className="w-full py-3.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-lg shadow-emerald-500/20"
         >
-          <RefreshCw className="w-4 h-4 text-emerald-400" />
-          <span>最新版に強制アップデート（キャッシュ削除・再読み込み）</span>
+          <RefreshCw className={`w-4 h-4 ${isForceUpdating ? 'animate-spin' : ''}`} />
+          <span>{isForceUpdating ? '更新処理中…' : '🚀 最新版に完全強制アップデート（プログラム・種目・キャッシュ一括更新）'}</span>
         </button>
       </div>
 

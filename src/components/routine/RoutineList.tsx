@@ -32,6 +32,7 @@ interface RoutineListProps {
   onMoveRoutine: (index: number, direction: 'up' | 'down') => void;
   voiceSettings: VoiceSettings;
   onUpdateRoutineVoice?: (routineId: string, voice: RoutineVoiceOverride) => void;
+  onSyncLatestDefaults?: () => void;
 }
 
 export const RoutineList: React.FC<RoutineListProps> = ({
@@ -43,6 +44,7 @@ export const RoutineList: React.FC<RoutineListProps> = ({
   onMoveRoutine,
   voiceSettings,
   onUpdateRoutineVoice,
+  onSyncLatestDefaults,
 }) => {
   // In-app delete confirmation state (avoids window.confirm which is blocked in iframes)
   const [deletingRoutine, setDeletingRoutine] = useState<CustomRoutine | null>(null);
@@ -93,7 +95,20 @@ export const RoutineList: React.FC<RoutineListProps> = ({
       <div className="space-y-4">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-sm font-bold text-white">登録中のメニュー ({routines.length})</h2>
-          <span className="text-xs text-slate-400">↑↓で並び替え可能</span>
+          <div className="flex items-center gap-2">
+            {onSyncLatestDefaults && (
+              <button
+                type="button"
+                onClick={onSyncLatestDefaults}
+                className="text-[11px] bg-slate-900 hover:bg-slate-800 text-emerald-400 px-2 py-1 rounded-lg border border-emerald-500/30 flex items-center gap-1 active:scale-95 transition-transform font-bold shadow-sm"
+                title="最新のトレーニング種目に同期"
+              >
+                <Sparkles className="w-3 h-3 text-amber-300" />
+                <span>最新種目に同期</span>
+              </button>
+            )}
+            <span className="text-xs text-slate-400">↑↓並び替え</span>
+          </div>
         </div>
 
         <div className="space-y-3">
