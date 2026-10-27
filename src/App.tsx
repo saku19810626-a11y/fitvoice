@@ -47,21 +47,18 @@ export default function App() {
     setVoiceSettings(StorageService.getVoiceSettings());
 
     // If opened on smartphone via QR code / link with ?syncKey in URL,
-    // this is a receiver device: fetch latest from server immediately and NEVER overwrite cloud with empty local state!
+    // this is a receiver device: fetch latest from server immediately
     const isReceiver = typeof window !== 'undefined' && window.location.search.includes('syncKey');
     if (isReceiver) {
       CloudSyncService.fetchLatestFromCloud(syncKey).then((latest) => {
         if (latest && latest.length > 0) {
           setRoutines(latest);
-          StorageService.saveRoutines(latest);
+          StorageService.saveRoutines(latest, false);
         }
       });
-    } else if (cachedRoutines && cachedRoutines.length > 0) {
-      // Primary sender device: back up local routines to cloud so phone can access them
-      CloudSyncService.uploadAllRoutines(syncKey, cachedRoutines);
     }
 
-    // 2. Subscribe to real-time updates for this syncKey with local edit time guard
+    // 2. Subscribe to real-time updates for this syncKey with persistent edit time guard
     const unsubscribe = CloudSyncService.subscribeToRoutines(
       syncKey,
       (syncedList) => {
@@ -70,7 +67,7 @@ export default function App() {
       ({ connected }) => {
         setIsCloudConnected(connected);
       },
-      () => lastLocalEditTimeRef.current
+      () => StorageService.getLastLocalEditTime()
     );
 
     return () => {
@@ -173,34 +170,37 @@ export default function App() {
     setIsEditorOpen(true);
   };
 
-  const handleSaveRoutine = (saved: CustomRoutine) => {
-    lastLocalEditTimeRef.current = Date.now();
+  const handleSaveRoutine = async (saved: CustomRoutine) => {
+    const now = Date.now();
+    const routineWithTime: CustomRoutine = { ...saved, updatedAt: now };
     let updated: CustomRoutine[];
-    const exists = routines.some((r) => r.id === saved.id);
+    const exists = routines.some((r) => r.id === routineWithTime.id);
     if (exists) {
-      updated = routines.map((r) => (r.id === saved.id ? saved : r));
+      updated = routines.map((r) => (r.id === routineWithTime.id ? routineWithTime : r));
     } else {
-      updated = [saved, ...routines];
+      updated = [routineWithTime, ...routines];
     }
     setRoutines(updated);
-    StorageService.saveRoutines(updated);
+    StorageService.saveRoutines(updated, true);
+    StorageService.setLastLocalEditTime(now);
 
-    // Save full list to Firestore so smartphone instantly receives the exact updated menu
-    CloudSyncService.uploadAllRoutines(syncKey, updated);
+    // Save full list to Firestore cloud atomically
+    await CloudSyncService.uploadAllRoutines(syncKey, updated, now);
 
     // Display confirmation toast
     setToastMessage(`「${saved.name}」を保存しました！`);
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const handleUpdateRoutineVoice = (routineId: string, voiceOverride: RoutineVoiceOverride) => {
-    lastLocalEditTimeRef.current = Date.now();
+  const handleUpdateRoutineVoice = async (routineId: string, voiceOverride: RoutineVoiceOverride) => {
+    const now = Date.now();
     const updated = routines.map((r) =>
-      r.id === routineId ? { ...r, voice: voiceOverride } : r
+      r.id === routineId ? { ...r, voice: voiceOverride, updatedAt: now } : r
     );
     setRoutines(updated);
-    StorageService.saveRoutines(updated);
-    CloudSyncService.uploadAllRoutines(syncKey, updated);
+    StorageService.saveRoutines(updated, true);
+    StorageService.setLastLocalEditTime(now);
+    await CloudSyncService.uploadAllRoutines(syncKey, updated, now);
 
     const target = routines.find((r) => r.id === routineId);
     const routineName = target?.name || 'メニュー';
@@ -210,61 +210,55 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const handleDeleteRoutine = (id: string) => {
-    lastLocalEditTimeRef.current = Date.now();
+  const handleDeleteRoutine = async (id: string) => {
+    const now = Date.now();
     const updated = routines.filter((r) => r.id !== id);
     setRoutines(updated);
-    StorageService.saveRoutines(updated);
+    StorageService.saveRoutines(updated, true);
+    StorageService.setLastLocalEditTime(now);
 
     // Update in Firestore
-    CloudSyncService.uploadAllRoutines(syncKey, updated);
+    await CloudSyncService.uploadAllRoutines(syncKey, updated, now);
   };
 
-  const handleMoveRoutine = (index: number, direction: 'up' | 'down') => {
-    lastLocalEditTimeRef.current = Date.now();
+  const handleMoveRoutine = async (index: number, direction: 'up' | 'down') => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= routines.length) return;
+    const now = Date.now();
     const updated = [...routines];
     const temp = updated[index];
     updated[index] = updated[targetIndex];
     updated[targetIndex] = temp;
     setRoutines(updated);
-    StorageService.saveRoutines(updated);
+    StorageService.saveRoutines(updated, true);
+    StorageService.setLastLocalEditTime(now);
 
     // Update order in Firestore
-    CloudSyncService.uploadAllRoutines(syncKey, updated);
+    await CloudSyncService.uploadAllRoutines(syncKey, updated, now);
   };
 
-  const handleResetData = () => {
-    lastLocalEditTimeRef.current = Date.now();
+  const handleResetData = async () => {
+    const now = Date.now();
     setRoutines(DEFAULT_ROUTINES);
-    StorageService.saveRoutines(DEFAULT_ROUTINES);
-    CloudSyncService.uploadAllRoutines(syncKey, DEFAULT_ROUTINES);
+    StorageService.saveRoutines(DEFAULT_ROUTINES, true);
+    StorageService.setLastLocalEditTime(now);
+    await CloudSyncService.uploadAllRoutines(syncKey, DEFAULT_ROUTINES, now);
     setVoiceSettings(DEFAULT_VOICE_SETTINGS);
     StorageService.saveVoiceSettings(DEFAULT_VOICE_SETTINGS);
-    setToastMessage('メニューと音声設定を最新の初期状態にリセットしました');
+    setToastMessage('メニューと音声設定を初期状態にリセットしました');
     setTimeout(() => setToastMessage(null), 3000);
   };
 
   const handleForceUpdateToLatest = async () => {
     try {
-      // 1. Force update stored routines to latest codebase defaults (preserves user voice settings)
-      const latest = StorageService.forceResetToLatestCodebaseDefaults();
-      setRoutines(latest);
+      // 1. Preserve current routines and back them up to cloud with fresh timestamp
+      const current = StorageService.getRoutines();
+      const now = Date.now();
+      StorageService.saveRoutines(current, true);
+      StorageService.setLastLocalEditTime(now);
+      await CloudSyncService.uploadAllRoutines(syncKey, current, now);
 
-      // Ensure any stale webaudio_voice mode is recovered back to natural TTS speech
-      const currentVoice = StorageService.getVoiceSettings();
-      if (currentVoice.guidanceAudioMode === 'webaudio_voice') {
-        const repairedVoice = { ...currentVoice, guidanceAudioMode: 'tts_speech' as const };
-        StorageService.saveVoiceSettings(repairedVoice);
-        setVoiceSettings(repairedVoice);
-      }
-
-      // 2. Upload latest routines to Firestore cloud
-      lastLocalEditTimeRef.current = Date.now();
-      await CloudSyncService.uploadAllRoutines(syncKey, latest);
-
-      // 3. Clear Service Workers & all CacheStorage caches
+      // 2. Clear Service Workers & all CacheStorage caches so browser fetches latest code
       if (typeof window !== 'undefined') {
         if ('serviceWorker' in navigator) {
           const registrations = await navigator.serviceWorker.getRegistrations();
@@ -280,9 +274,9 @@ export default function App() {
         }
       }
 
-      setToastMessage('最新プログラムと種目内容に完全更新しました！再読み込み中…');
+      setToastMessage('最新プログラムに更新しました！再読み込み中…');
 
-      // 4. Force browser to reload with cache buster
+      // 3. Force browser to reload with cache buster
       setTimeout(() => {
         if (typeof window !== 'undefined') {
           const cleanPath = window.location.origin + window.location.pathname;

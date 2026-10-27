@@ -116,27 +116,46 @@ export class CloudSyncService {
         if (snapshot.exists()) {
           const data = snapshot.data();
           if (Array.isArray(data.routines) && data.routines.length > 0) {
-            const routines: CustomRoutine[] = data.routines;
-            const updatedAt = data.updatedAt || 0;
-            const localLastEdit = getLocalLastEditTime ? getLocalLastEditTime() : 0;
+            const cloudRoutines: CustomRoutine[] = data.routines;
+            const cloudUpdatedAt = data.updatedAt || 0;
+            const localLastEdit = getLocalLastEditTime
+              ? Math.max(getLocalLastEditTime(), StorageService.getLastLocalEditTime())
+              : StorageService.getLastLocalEditTime();
 
-            // Conflict Guard: If user made a local edit more recently than (or equal to) this cloud snapshot,
-            // NEVER overwrite the local changes!
-            if (localLastEdit >= updatedAt) {
+            // Conflict Guard: If user made local edits more recently than this cloud snapshot,
+            // NEVER overwrite the local changes! Instead, repair cloud with the latest local routines!
+            if (localLastEdit > cloudUpdatedAt) {
+              const currentLocal = StorageService.getRoutines();
+              if (currentLocal && currentLocal.length > 0) {
+                this.uploadAllRoutines(syncKey, currentLocal, localLastEdit);
+              }
               return;
             }
 
-            // Store in local cache and notify app
-            StorageService.saveRoutines(routines);
-            localStorage.setItem(LAST_SYNC_TS_STORAGE, String(updatedAt));
+            // Already in sync: no update needed
+            if (localLastEdit === cloudUpdatedAt) {
+              if (onStatusChange) {
+                onStatusChange({
+                  connected: true,
+                  count: cloudRoutines.length,
+                  lastSyncedAt: cloudUpdatedAt,
+                });
+              }
+              return;
+            }
 
-            onRoutinesUpdate(routines);
+            // Cloud is genuinely newer: store in local cache and notify app
+            StorageService.saveRoutines(cloudRoutines, false);
+            StorageService.setLastLocalEditTime(cloudUpdatedAt);
+            localStorage.setItem(LAST_SYNC_TS_STORAGE, String(cloudUpdatedAt));
+
+            onRoutinesUpdate(cloudRoutines);
 
             if (onStatusChange) {
               onStatusChange({
                 connected: true,
-                count: routines.length,
-                lastSyncedAt: updatedAt,
+                count: cloudRoutines.length,
+                lastSyncedAt: cloudUpdatedAt,
               });
             }
             return;
@@ -217,11 +236,12 @@ export class CloudSyncService {
    */
   public static async uploadAllRoutines(
     syncKey: string,
-    routines: CustomRoutine[]
+    routines: CustomRoutine[],
+    customTimestamp?: number
   ): Promise<boolean> {
     try {
       const syncDocRef = doc(db, 'sync_routines', syncKey);
-      const now = Date.now();
+      const now = customTimestamp || Date.now();
       const payload = cleanForFirestore({
         syncKey,
         routines,
@@ -230,6 +250,7 @@ export class CloudSyncService {
       });
       await setDoc(syncDocRef, payload, { merge: false });
       localStorage.setItem(LAST_SYNC_TS_STORAGE, String(now));
+      StorageService.setLastLocalEditTime(now);
       return true;
     } catch (err) {
       console.error('Failed to upload routines to Firestore:', err);

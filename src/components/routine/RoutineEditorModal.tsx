@@ -390,11 +390,13 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
       phraseStyle,
     };
 
+    const now = Date.now();
     const savedRoutine: CustomRoutine = {
-      id: routine?.id || `routine-${Date.now()}`,
+      id: routine?.id || `routine-${now}`,
       name: cleanName,
       description: description.trim() || undefined,
-      createdAt: routine?.createdAt || Date.now(),
+      createdAt: routine?.createdAt || now,
+      updatedAt: now,
       items: cleanedItems,
       voice: voiceOverride,
     };

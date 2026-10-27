@@ -87,13 +87,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const handleInstantSyncMenuOnly = async () => {
     try {
-      const latest = StorageService.forceResetToLatestCodebaseDefaults();
+      const current = StorageService.getRoutines();
+      const now = Date.now();
+      StorageService.saveRoutines(current, true);
+      StorageService.setLastLocalEditTime(now);
+      await CloudSyncService.uploadAllRoutines(syncKey, current, now);
       if (onRoutinesSynced) {
-        onRoutinesSynced(latest);
+        onRoutinesSynced(current);
       }
-      // Note: Preserve user's voice settings!
-      await CloudSyncService.uploadAllRoutines(syncKey, latest);
-      setInstantSyncMsg('最新の種目内容（動的7種目・体幹5種目・静的8種目）を即時反映しました！');
+      setInstantSyncMsg(`現在の種目データ（全${current.length}メニュー）をクラウドに即時保存・同期しました！`);
       setTimeout(() => setInstantSyncMsg(null), 4000);
     } catch (e) {
       console.error(e);
@@ -264,11 +266,22 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleTestVoice = (customSettings?: VoiceSettings, customSample?: string) => {
     setIsPlayingTest(true);
     const target = customSettings || settings;
-    const sample =
-      customSample ||
-      '次は股関節ストレッチ、30秒です。スタート！ 半分経過。残り10秒。お疲れ様でした！次はサイドプランクです';
-    audioEngine.speak(sample, target);
-    setTimeout(() => setIsPlayingTest(false), 3500);
+    if (target.guidanceAudioMode === 'webaudio_voice' || (target.bgmConstantVolume && !target.musicDuckingEnabled)) {
+      audioEngine.playCountdownVoice(3, target);
+      setTimeout(() => audioEngine.playCountdownVoice(2, target), 650);
+      setTimeout(() => audioEngine.playCountdownVoice(1, target), 1300);
+      setTimeout(() => audioEngine.playStartVoice(target), 1950);
+      setTimeout(() => audioEngine.playRepVoice(1, 10, target), 2600);
+      setTimeout(() => audioEngine.playRepVoice(2, 10, target), 3250);
+      setTimeout(() => audioEngine.playFinishVoice(target), 3900);
+      setTimeout(() => setIsPlayingTest(false), 4600);
+    } else {
+      const sample =
+        customSample ||
+        '次は股関節ストレッチ、30秒です。スタート！ 半分経過。残り10秒。お疲れ様でした！次はサイドプランクです';
+      audioEngine.speak(sample, target);
+      setTimeout(() => setIsPlayingTest(false), 3500);
+    }
   };
 
   const handleConfirmReset = () => {
@@ -814,12 +827,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             <div className="grid grid-cols-1 gap-2.5">
-              {/* Option A: Recommended Natural TTS Speech Mode */}
+              {/* Option A: Guaranteed Constant Volume Web Audio Voice (Default & Recommended) */}
               <button
                 type="button"
-                onClick={() => update({ guidanceAudioMode: 'tts_speech' })}
+                onClick={() => update({ guidanceAudioMode: 'webaudio_voice', bgmConstantVolume: true, musicDuckingEnabled: false })}
                 className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
-                  settings.guidanceAudioMode === 'tts_speech' || !settings.guidanceAudioMode
+                  settings.guidanceAudioMode === 'webaudio_voice' || !settings.guidanceAudioMode
                     ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
                 }`}
@@ -827,46 +840,20 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>自然な音声ガイダンス（端末合成音声・推奨）</span>
+                    <span>完全一定音量Web Audioボイス（Spotify等の音量変動ゼロ・推奨）</span>
                   </span>
-                  {(settings.guidanceAudioMode === 'tts_speech' || !settings.guidanceAudioMode) && (
+                  {(settings.guidanceAudioMode === 'webaudio_voice' || !settings.guidanceAudioMode) && (
                     <span className="text-[9px] bg-emerald-500/30 text-emerald-300 font-bold px-2 py-0.5 rounded-md">
                       推奨・標準
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed pl-6">
-                  端末の自然な日本語音声（Kyoko、Otoya、標準音声）で、種目名、カウント、中間合図、交代をクリアに読み上げます。
+                  カウント（1〜30）、残り回数（あと2回・ラスト1回）、3・2・1、構えて・スタート・半分経過・残り10秒・交代・休憩・完了を専用Web Audioボイスで明瞭に発音。SpotifyやApple Music等の外部音楽が上がったり下がったりせず、100%完全一定音量を維持します。
                 </p>
               </button>
 
-              {/* Option B: Guaranteed Constant Volume Web Audio Voice */}
-              <button
-                type="button"
-                onClick={() => update({ guidanceAudioMode: 'webaudio_voice', bgmConstantVolume: true, musicDuckingEnabled: false })}
-                className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
-                  settings.guidanceAudioMode === 'webaudio_voice'
-                    ? 'bg-indigo-500/20 border-indigo-500 text-white shadow-sm ring-1 ring-indigo-500/40'
-                    : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-bold text-white flex items-center gap-2">
-                    <Volume2 className="w-4 h-4 text-indigo-400" />
-                    <span>完全一定音量Web Audioモード（外部音楽ダッキング防止）</span>
-                  </span>
-                  {settings.guidanceAudioMode === 'webaudio_voice' && (
-                    <span className="text-[9px] bg-indigo-500/30 text-indigo-300 font-bold px-2 py-0.5 rounded-md">
-                      選択中
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed pl-6">
-                  カウントダウン（3, 2, 1）や開始合図をWeb Audioボイスクリップで再生。Spotify等の外部音楽の音量を絶対に1ミリも下げたくない方向け。
-                </p>
-              </button>
-
-              {/* Option C: Chime Only Mode */}
+              {/* Option B: Chime Only Mode */}
               <button
                 type="button"
                 onClick={() => update({ guidanceAudioMode: 'chime_only', bgmConstantVolume: true, musicDuckingEnabled: false })}
@@ -879,7 +866,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <Music className="w-4 h-4 text-cyan-400" />
-                    <span>電子チャイム音のみ（声なし）</span>
+                    <span>電子チャイム音のみ（声なし・音量変動ゼロ）</span>
                   </span>
                   {settings.guidanceAudioMode === 'chime_only' && (
                     <span className="text-[9px] bg-cyan-500/30 text-cyan-300 font-bold px-2 py-0.5 rounded-md">
@@ -889,6 +876,32 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed pl-6">
                   心地よい音階チャイム音のみでテンポよく案内。音楽音量は100%一定を維持します。
+                </p>
+              </button>
+
+              {/* Option C: iOS Device Speech Synthesis (Ducks background music) */}
+              <button
+                type="button"
+                onClick={() => update({ guidanceAudioMode: 'tts_speech' })}
+                className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
+                  settings.guidanceAudioMode === 'tts_speech'
+                    ? 'bg-amber-500/20 border-amber-500 text-white shadow-sm ring-1 ring-amber-500/40'
+                    : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-bold text-white flex items-center gap-2">
+                    <Volume2 className="w-4 h-4 text-amber-400" />
+                    <span>端末内蔵の合成音声（iOS仕様で音楽が自動減衰します）</span>
+                  </span>
+                  {settings.guidanceAudioMode === 'tts_speech' && (
+                    <span className="text-[9px] bg-amber-500/30 text-amber-300 font-bold px-2 py-0.5 rounded-md">
+                      選択中
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed pl-6">
+                  iOSやAndroidの内蔵TTS（Kyoko/Otoya等）で長文を読み上げます。※iOSのWebKit仕様（CoreAudio）により、発声のたびにSpotify等の外部音楽が自動で減衰し、終了後に音量が戻る現象が発生します。
                 </p>
               </button>
             </div>
@@ -1224,10 +1237,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className="w-full py-3 px-4 rounded-xl bg-indigo-600/90 hover:bg-indigo-600 text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md shadow-indigo-600/20 border border-indigo-500/30"
         >
           <Sparkles className="w-4 h-4 text-amber-300" />
-          <span>⚡ 画面再読み込みなしで種目データのみ最新版に上書き反映</span>
+          <span>☁️ 現在の種目データをクラウドに即時保存・同期</span>
         </button>
 
-        {/* Action 2: Full Force Update (SW, Cache, Storage, Hard Reload) */}
+        {/* Action 2: Full App Code Update (SW, Cache, Hard Reload) - Strictly preserves user data */}
         <button
           type="button"
           disabled={isForceUpdating}
@@ -1237,12 +1250,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               if (onForceUpdateToLatest) {
                 await onForceUpdateToLatest();
               } else {
-                const latest = StorageService.forceResetToLatestCodebaseDefaults();
-                if (onRoutinesSynced) {
-                  onRoutinesSynced(latest);
-                }
-                onUpdateSettings(DEFAULT_VOICE_SETTINGS);
-                await CloudSyncService.uploadAllRoutines(syncKey, latest);
+                const current = StorageService.getRoutines();
+                const now = Date.now();
+                StorageService.saveRoutines(current, true);
+                StorageService.setLastLocalEditTime(now);
+                await CloudSyncService.uploadAllRoutines(syncKey, current, now);
 
                 if (typeof window !== 'undefined') {
                   if ('serviceWorker' in navigator) {
@@ -1268,7 +1280,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className="w-full py-3.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-lg shadow-emerald-500/20"
         >
           <RefreshCw className={`w-4 h-4 ${isForceUpdating ? 'animate-spin' : ''}`} />
-          <span>{isForceUpdating ? '更新処理中…' : '🚀 最新版に完全強制アップデート（プログラム・種目・キャッシュ一括更新）'}</span>
+          <span>{isForceUpdating ? '更新処理中…' : '🚀 アプリを最新プログラムに更新（種目・修正内容は完全保持）'}</span>
         </button>
       </div>
 

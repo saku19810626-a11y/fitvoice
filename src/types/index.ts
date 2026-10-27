@@ -32,6 +32,7 @@ export interface CustomRoutine {
   description?: string;
   items: RoutineExerciseItem[];
   createdAt: number;
+  updatedAt?: number; // 最終更新日時 (ミリ秒タイムスタンプ)
   voice?: RoutineVoiceOverride; // トレーニングごとの個別音声設定
 }
 

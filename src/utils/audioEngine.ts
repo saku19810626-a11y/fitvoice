@@ -727,11 +727,16 @@ class AudioEngine {
 
   /**
    * Returns true if current settings use Web Audio Voice Guidance.
-   * Both 'webaudio_voice' and legacy 'music_priority' benefit from this zero-ducking voice engine.
+   * Both 'webaudio_voice' and constant volume mode (with ducking disabled) route via this zero-ducking voice engine.
    */
   public isWebAudioVoiceMode(settings?: VoiceSettings): boolean {
     if (!settings) return false;
-    return settings.guidanceAudioMode === 'webaudio_voice';
+    return (
+      settings.guidanceAudioMode === 'webaudio_voice' ||
+      settings.guidanceAudioMode === 'music_priority' ||
+      (settings.bgmConstantVolume === true && settings.musicDuckingEnabled === false) ||
+      this.constantVolumeMode
+    );
   }
 
   /**
@@ -1135,63 +1140,137 @@ class AudioEngine {
       return;
     }
 
-    // 2. Web Audio Voice Guidance ('webaudio_voice' or 'music_priority'):
+    // 2. Web Audio Voice Guidance ('webaudio_voice' or constant volume mode):
     // Intercept standard workout cues and route directly to Web Audio voice clips.
-    // This allows real human voice playback with ZERO OS-level audio ducking!
+    // This allows natural voice playback with ZERO OS-level audio ducking!
     if (this.isWebAudioVoiceMode(settings)) {
       const clean = text.trim();
-      if (clean === '3' || clean === 'さん' || clean === 'さん！' || clean === 'Three') {
+      const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+
+      // Countdown numbers
+      if (/^(3|さん|Three)[！!っ]?$/i.test(clean)) {
         this.playCountdownVoice(3, settings);
         if (onEndCallback) onEndCallback();
         return;
       }
-      if (clean === '2' || clean === 'に' || clean === 'に！' || clean === 'Two') {
+      if (/^(2|に|Two)[！!っ]?$/i.test(clean)) {
         this.playCountdownVoice(2, settings);
         if (onEndCallback) onEndCallback();
         return;
       }
-      if (clean === '1' || clean === 'いち' || clean === 'いち！' || clean === 'One') {
+      if (/^(1|いち|One)[！!っ]?$/i.test(clean)) {
         this.playCountdownVoice(1, settings);
         if (onEndCallback) onEndCallback();
         return;
       }
-      if (clean.includes('スタート') || clean.includes('Start') || clean.includes('Go!')) {
+
+      // Start / Go
+      if (clean.includes('スタート') || clean.includes('Start') || clean.includes('Go!') || clean.includes('計測開始')) {
         this.playStartVoice(settings);
         if (onEndCallback) onEndCallback();
         return;
       }
+
+      // Halfway
       if (clean.includes('半分') || clean.includes('Halfway') || clean.includes('50パーセント')) {
         this.playHalfwayVoice(settings);
         if (onEndCallback) onEndCallback();
         return;
       }
-      if (clean.includes('10秒') || clean.includes('ten seconds')) {
+
+      // 10s remaining
+      if (clean.includes('10秒') || clean.includes('ten seconds') || clean.includes('ラスト10秒')) {
         this.playTenSecondsVoice(settings);
         if (onEndCallback) onEndCallback();
         return;
       }
+
+      // Switch
       if (clean.includes('交代') || clean.includes('Switch')) {
         const isFb = clean.includes('前後');
         this.playSideSwitchVoice(isFb, settings);
         if (onEndCallback) onEndCallback();
         return;
       }
-      if (clean.includes('休憩') || clean.includes('Rest')) {
+
+      // Rest / Interval
+      if (clean.includes('休憩') || clean.includes('Rest') || clean.includes('インターバル')) {
         this.playRestVoice(settings);
         if (onEndCallback) onEndCallback();
         return;
       }
-      if (clean.includes('お疲れ') || clean.includes('Great') || clean.includes('完了') || clean.includes('達成')) {
+
+      // Completion / Finish / Accomplishment
+      if (clean.includes('お疲れ') || clean.includes('Great') || clean.includes('完了') || clean.includes('達成') || clean.includes('クリア') || clean.includes('大成功') || clean.includes('終了')) {
         this.playFinishVoice(settings);
         if (onEndCallback) onEndCallback();
         return;
       }
-      if (clean === '構えて' || clean === '構え' || clean.endsWith('構えて') || clean.includes('Ready')) {
-        if (settings.announceExerciseNameInWebAudioMode === false) {
-          this.playReadyVoice(settings);
+
+      // Remaining reps cues
+      if (clean.includes('あと2回') || clean.includes('残り2回')) {
+        this.playVoiceClip('two_reps', vol, settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      if (clean.includes('ラスト') || clean.includes('あと1回') || clean.includes('最後の一回')) {
+        this.playVoiceClip('last_rep', vol, settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+
+      // Rep number matches (digits: 1-30, e.g. "4", "10", "15回", "20")
+      const digitMatch = clean.match(/^(\d{1,2})(?:かい|回|[！!っ])?$/);
+      if (digitMatch) {
+        const num = parseInt(digitMatch[1], 10);
+        if (num >= 1 && num <= 30) {
+          this.playRepVoice(num, undefined, settings);
           if (onEndCallback) onEndCallback();
           return;
         }
+      }
+
+      // Japanese phonetic number words (e.g. "よん", "ご", "ろく", "じゅう", etc.)
+      for (const [nStr, word] of Object.entries(JAPANESE_PHONETIC_NUMBERS)) {
+        if (clean === word || clean === `${word}！` || clean === `${word}っ`) {
+          const num = parseInt(nStr, 10);
+          if (num >= 1 && num <= 30) {
+            this.playRepVoice(num, undefined, settings);
+            if (onEndCallback) onEndCallback();
+            return;
+          }
+        }
+      }
+
+      // Japanese kai phonetic words (e.g. "よんかい", "ごかい", etc.)
+      for (const [nStr, word] of Object.entries(JAPANESE_KAI_PHONETIC)) {
+        if (clean === word || clean === `${word}！`) {
+          const num = parseInt(nStr, 10);
+          if (num >= 1 && num <= 30) {
+            this.playRepVoice(num, undefined, settings);
+            if (onEndCallback) onEndCallback();
+            return;
+          }
+        }
+      }
+
+      // Ready / In position cues
+      if (clean.includes('構え') || clean.includes('準備') || clean.includes('Ready') || clean.includes('ポジション')) {
+        this.playReadyVoice(settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+
+      // If constant volume mode or webaudio_voice is active, NEVER call window.speechSynthesis.speak!
+      // This prevents iOS CoreAudio AVSpeechSynthesizer from ducking background music (Spotify, etc.).
+      if (this.constantVolumeMode || settings.guidanceAudioMode === 'webaudio_voice') {
+        if (clean.includes('セット') || clean.includes('秒') || clean.includes('回') || clean.includes('次は')) {
+          this.playReadyVoice(settings);
+        } else {
+          this.playRepTone(settings.soundVolume);
+        }
+        if (onEndCallback) onEndCallback();
+        return;
       }
     }
 
@@ -1386,6 +1465,12 @@ class AudioEngine {
 
     if (settings.soundEffects) {
       this.playRepTone(settings.soundVolume);
+    }
+
+    // Zero-ducking Web Audio voice guidance: bypass window.speechSynthesis completely
+    if (this.isWebAudioVoiceMode(settings)) {
+      this.playRepVoice(rep, targetReps, settings);
+      return;
     }
 
     let speechText = this.getRepPhonetic(rep, settings.phraseStyle);

@@ -200,6 +200,14 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       setIsPaused(false);
       announcedRefs.current.clear();
       isAnnouncingPrepRef.current = false;
+    } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice' || shouldKeepConstant) {
+      // In zero-ducking Web Audio voice mode, play the crisp non-ducking 'ready' clip without iOS AVSpeech ducking
+      setRemainingSeconds(prepConfigSec);
+      setCurrentReps(0);
+      setIsPaused(false);
+      announcedRefs.current.clear();
+      isAnnouncingPrepRef.current = false;
+      audioEngine.playReadyVoice(effectiveVoiceSettings);
     } else {
       const speechSec = effectiveVoiceSettings.announceExerciseNameInWebAudioMode !== false
         ? audioEngine.estimateSpeechDurationSeconds(prepPhrase, effectiveVoiceSettings)
@@ -243,9 +251,13 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             if (effectiveVoiceSettings.soundEffects !== false) {
               audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume, 0);
             }
-            if (effectiveVoiceSettings.guidanceAudioMode !== 'music_priority') {
+            if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only' || effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+              // Chime/tone only
+            } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
               const startCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'start');
               audioEngine.speak(startCall, effectiveVoiceSettings, true);
+            } else {
+              audioEngine.playStartVoice(effectiveVoiceSettings);
             }
 
             // Move to active phase
@@ -665,11 +677,13 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
         setCurrentSide('second');
         setPhase('side_switch');
         announcedRefs.current.clear();
-        if (effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+        if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only' || effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
           audioEngine.playSideSwitchChime(effectiveVoiceSettings.soundVolume);
-        } else {
+        } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
           const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
           audioEngine.speak(`${sideWord}。構えて`, effectiveVoiceSettings, true);
+        } else {
+          audioEngine.playSideSwitchVoice(currentItem.sideType === 'front_back', effectiveVoiceSettings);
         }
         const switchSec =
           currentItem.sideSwitchSeconds ??
@@ -683,15 +697,15 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   };
 
   const togglePause = () => {
-    setIsPaused(!isPaused);
-    if (effectiveVoiceSettings.guidanceAudioMode !== 'music_priority') {
-      if (!isPaused) {
-        audioEngine.speak('一時停止', effectiveVoiceSettings);
-      } else {
-        audioEngine.speak('再開', effectiveVoiceSettings);
-      }
+    const willPause = !isPaused;
+    setIsPaused(willPause);
+    if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only' || effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+      audioEngine.playTone(willPause ? 440 : 587.33, 100, 'triangle', effectiveVoiceSettings.soundVolume * 0.4);
+    } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice' || (effectiveVoiceSettings.bgmConstantVolume && !effectiveVoiceSettings.musicDuckingEnabled)) {
+      // In zero-ducking Web Audio voice mode, play a subtle non-ducking chime to preserve constant Spotify/music volume
+      audioEngine.playTone(willPause ? 440 : 587.33, 110, 'sine', effectiveVoiceSettings.soundVolume * 0.4);
     } else {
-      audioEngine.playTone(!isPaused ? 440 : 587.33, 100, 'triangle', effectiveVoiceSettings.soundVolume * 0.4);
+      audioEngine.speak(willPause ? '一時停止' : '再開', effectiveVoiceSettings);
     }
   };
 

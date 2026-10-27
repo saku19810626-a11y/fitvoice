@@ -337,16 +337,16 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   soundEffects: true,
   soundVolume: 0.8,
   keepScreenAwake: true,
-  musicDuckingEnabled: false, // どんな時も音楽は一定音量
+  musicDuckingEnabled: false, // どんな時も音楽は一定音量（ダッキング無効）
   duckingAmount: 0.28,
-  bgmConstantVolume: true, // FITVOICE起動中は常に完全一定音量モード
-  guidanceAudioMode: 'tts_speech', // 端末合成音声読み上げ（自然な標準日本語音声ガイダンス）
-  announceExerciseNameInWebAudioMode: true,
+  bgmConstantVolume: true, // FITVOICE起動中は常に完全一定音量モード（ゼロダッキング）
+  guidanceAudioMode: 'webaudio_voice', // Web Audioボイスクリップ再生（iOS/AndroidでSpotify等の音量が100%一定で維持される完全一定音量エンジン）
+  announceExerciseNameInWebAudioMode: false, // 構え・スタート・カウント・合図をすべてWeb Audioで再生し、OSによるSpotify減衰を根絶
   bgmMode: 'off',
   bgmVolume: 0.25,
 };
 
-export const CODEBASE_CONTENT_VERSION = 'v3.3.2_20261026_music_constant';
+export const CODEBASE_CONTENT_VERSION = 'v3.3.3_20261026_zero_ducking';
 
 const STORAGE_KEYS = {
   ROUTINES: 'fitvoice_custom_routines_v3',
@@ -356,6 +356,7 @@ const STORAGE_KEYS = {
   RECENT_REPS: 'fitvoice_recent_reps',
   CUSTOM_PHONETICS: 'fitvoice_custom_phonetics_v1',
   CONTENT_VERSION: 'fitvoice_content_version',
+  LAST_LOCAL_EDIT: 'fitvoice_last_local_edit_ts_v1',
 };
 
 export const DEFAULT_RECENT_SECONDS = [10, 15, 20, 30, 45, 60];
@@ -363,40 +364,38 @@ export const DEFAULT_RECENT_REPS = [5, 10, 15, 20, 30];
 
 export class StorageService {
   /**
-   * Synchronizes stored routines with the latest codebase default routines.
-   * Updates built-in system routines to the latest definitions while keeping user-created custom routines.
+   * Gets the timestamp of the most recent local user edit.
    */
-  public static syncWithCodebaseDefaults(currentRoutines: CustomRoutine[]): CustomRoutine[] {
-    const defaultIds = new Set(DEFAULT_ROUTINES.map((d) => d.id));
-    const userCustomRoutines = currentRoutines.filter((r) => !defaultIds.has(r.id));
-    // The latest default routines from code + any user custom routines
-    return [...DEFAULT_ROUTINES, ...userCustomRoutines];
+  public static getLastLocalEditTime(): number {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.LAST_LOCAL_EDIT);
+      return raw ? parseInt(raw, 10) || 0 : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Sets the timestamp of the latest local user edit.
+   */
+  public static setLastLocalEditTime(time: number = Date.now()): void {
+    try {
+      localStorage.setItem(STORAGE_KEYS.LAST_LOCAL_EDIT, String(time));
+    } catch {}
   }
 
   /**
    * Retrieves the current routines.
-   * Auto-migrates to latest code defaults when a new version is detected.
+   * Strictly preserves user modifications and added exercises across reloads and updates.
    */
   public static getRoutines(): CustomRoutine[] {
     try {
-      const storedVersion = localStorage.getItem(STORAGE_KEYS.CONTENT_VERSION);
-      const isNewCodeVersion = storedVersion !== CODEBASE_CONTENT_VERSION;
-
-      // 1. Primary: ALWAYS read active key first!
+      // 1. Primary: ALWAYS read active user routines first!
       const data = localStorage.getItem(STORAGE_KEYS.ROUTINES);
       if (data) {
         try {
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            // When updated code is deployed to GitHub/Vercel, automatically update
-            // the system default routines with the newest items from code!
-            if (isNewCodeVersion) {
-              const updated = this.syncWithCodebaseDefaults(parsed);
-              this.saveRoutines(updated);
-              localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
-              return updated;
-            }
-
             return parsed.map((r: CustomRoutine) => ({
               ...r,
               items: (r.items || []).map((it: any) => ({
@@ -421,7 +420,7 @@ export class StorageService {
         try {
           const parsedBackup = JSON.parse(backupData);
           if (Array.isArray(parsedBackup) && parsedBackup.length > 0) {
-            const normalized = parsedBackup.map((r: CustomRoutine) => ({
+            return parsedBackup.map((r: CustomRoutine) => ({
               ...r,
               items: (r.items || []).map((it: any) => ({
                 ...it,
@@ -433,16 +432,12 @@ export class StorageService {
                     : (it.restSeconds ?? 5),
               })),
             }));
-            const updated = isNewCodeVersion ? this.syncWithCodebaseDefaults(normalized) : normalized;
-            this.saveRoutines(updated);
-            localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
-            return updated;
           }
         } catch {}
       }
 
-      // 3. Default fallback: User's customized routines
-      this.saveRoutines(DEFAULT_ROUTINES);
+      // 3. First-run default initialization only (when user has never created or loaded routines)
+      this.saveRoutines(DEFAULT_ROUTINES, true);
       localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
       return DEFAULT_ROUTINES;
     } catch {
@@ -456,8 +451,9 @@ export class StorageService {
    */
   public static forceResetToLatestCodebaseDefaults(): CustomRoutine[] {
     try {
-      this.saveRoutines(DEFAULT_ROUTINES);
-      // NOTE: Do not overwrite the user's custom voice settings!
+      const now = Date.now();
+      this.saveRoutines(DEFAULT_ROUTINES, true);
+      this.setLastLocalEditTime(now);
       localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
       return DEFAULT_ROUTINES;
     } catch {
@@ -480,11 +476,15 @@ export class StorageService {
   /**
    * Saves updated routines to local storage and updates the backup.
    */
-  public static saveRoutines(routines: CustomRoutine[]) {
+  public static saveRoutines(routines: CustomRoutine[], updateTimestamp = true) {
     try {
       const serialized = JSON.stringify(routines);
       localStorage.setItem(STORAGE_KEYS.ROUTINES, serialized);
       localStorage.setItem(STORAGE_KEYS.BACKUP, serialized);
+
+      if (updateTimestamp) {
+        this.setLastLocalEditTime(Date.now());
+      }
 
       // Clean up legacy keys so they never interfere again
       const legacyKeys = [
@@ -506,15 +506,18 @@ export class StorageService {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (!data) return DEFAULT_VOICE_SETTINGS;
       const parsed = JSON.parse(data);
-      // Recover from temporary webaudio_voice test mode back to natural TTS speech
-      if (!parsed.guidanceAudioMode || parsed.guidanceAudioMode === 'webaudio_voice') {
-        parsed.guidanceAudioMode = 'tts_speech';
+      // Migrate to zero-ducking Web Audio voice guidance to guarantee 100% constant music volume
+      if (!parsed.guidanceAudioMode || parsed.guidanceAudioMode === 'tts_speech') {
+        parsed.guidanceAudioMode = 'webaudio_voice';
       }
       if (parsed.bgmConstantVolume === undefined) {
         parsed.bgmConstantVolume = true;
       }
       if (parsed.musicDuckingEnabled === undefined) {
         parsed.musicDuckingEnabled = false;
+      }
+      if (parsed.announceExerciseNameInWebAudioMode === undefined) {
+        parsed.announceExerciseNameInWebAudioMode = false;
       }
       if (parsed.voiceCharacter === undefined) {
         parsed.voiceCharacter = 'natural';
