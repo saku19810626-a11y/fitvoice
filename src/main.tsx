@@ -7,7 +7,7 @@ import { registerSW } from 'virtual:pwa-register';
 const updateSW = registerSW({
   immediate: true,
   onNeedRefresh() {
-    console.log('PWA: New version detected, updating immediately...');
+    console.log('PWA: New version detected on Vercel/server, activating immediately...');
     updateSW(true);
   },
   onOfflineReady() {
@@ -15,15 +15,32 @@ const updateSW = registerSW({
   },
   onRegisteredSW(_swUrl, registration) {
     if (registration) {
-      // Periodically check for updates every 10 minutes or when user returns to app
+      // Check for updates on Vercel every 5 minutes and whenever user returns to the app
       setInterval(() => {
         registration.update();
-      }, 10 * 60 * 1000);
-      window.addEventListener('focus', () => {
-        registration.update();
-      });
+      }, 5 * 60 * 1000);
+
+      const checkUpdate = () => {
+        if (!document.hidden) {
+          registration.update();
+        }
+      };
+
+      window.addEventListener('focus', checkUpdate);
+      document.addEventListener('visibilitychange', checkUpdate);
     }
   },
 });
+
+// When a new Service Worker activates and takes control, reload to load new JS bundle immediately
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  let isRefreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!isRefreshing) {
+      isRefreshing = true;
+      window.location.reload();
+    }
+  });
+}
 
 createRoot(document.getElementById('root')!).render(<App />);
