@@ -91,6 +91,29 @@ export const RoutineList: React.FC<RoutineListProps> = ({
         </div>
       </div>
 
+      {/* If current routines are missing the latest 3 menus / 20 items, display clear one-tap sync banner */}
+      {onSyncLatestDefaults && (!routines.some((r) => r.id === 'routine-dynamic') || routines.length < 3) && (
+        <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-indigo-950 border border-emerald-500/50 rounded-3xl p-4 shadow-xl space-y-2.5 animate-in fade-in">
+          <div className="space-y-1">
+            <div className="text-xs font-black text-emerald-400 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-300" />
+              <span>最新コードの規定メニュー（全20種目）が未反映です</span>
+            </div>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              GitHub/Vercelの最新版「動的ストレッチ(7種目)・体幹(5種目)・静的ストレッチ(8種目)」を端末に即時読み込みます。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onSyncLatestDefaults}
+            className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl shadow-md active:scale-98 transition-transform flex items-center justify-center gap-1.5"
+          >
+            <Sparkles className="w-4 h-4 text-slate-950" />
+            <span>最新規定メニュー（全20種目）を今すぐ取り込む</span>
+          </button>
+        </div>
+      )}
+
       {/* Routine Cards List */}
       <div className="space-y-4">
         <div className="flex items-center justify-between px-1">
@@ -100,11 +123,11 @@ export const RoutineList: React.FC<RoutineListProps> = ({
               <button
                 type="button"
                 onClick={onSyncLatestDefaults}
-                className="text-[11px] bg-slate-900 hover:bg-slate-800 text-emerald-400 px-2 py-1 rounded-lg border border-emerald-500/30 flex items-center gap-1 active:scale-95 transition-transform font-bold shadow-sm"
-                title="最新のトレーニング種目に同期"
+                className="text-[11px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 px-2.5 py-1 rounded-lg border border-emerald-500/40 flex items-center gap-1.5 active:scale-95 transition-transform font-bold shadow-sm"
+                title="最新コードの規定メニュー（全20種目）を取り込む"
               >
-                <Sparkles className="w-3 h-3 text-amber-300" />
-                <span>最新種目に同期</span>
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                <span>最新種目(20種)を取り込む</span>
               </button>
             )}
             <span className="text-xs text-slate-400">↑↓並び替え</span>

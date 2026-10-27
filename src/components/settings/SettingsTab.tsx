@@ -85,6 +85,23 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     audioEngine.speak('音声設定を標準の女性ボイスに戻しました。１、２、３、スタート！', DEFAULT_VOICE_SETTINGS);
   };
 
+  const handleLoadCodebaseDefaults = async () => {
+    try {
+      const latest = StorageService.forceResetToLatestCodebaseDefaults();
+      const now = Date.now();
+      StorageService.setLastLocalEditTime(now);
+      if (onRoutinesSynced) {
+        onRoutinesSynced(latest);
+      }
+      await CloudSyncService.uploadAllRoutines(syncKey, latest, now);
+      setInstantSyncMsg('最新コードの規定メニュー（動的7種目・体幹5種目・静的8種目の全20種目）を端末に反映しました！');
+      setTimeout(() => setInstantSyncMsg(null), 4000);
+      audioEngine.playCompleteChime(settings.soundVolume);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const handleInstantSyncMenuOnly = async () => {
     try {
       const current = StorageService.getRoutines();
@@ -1230,17 +1247,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </div>
         )}
 
-        {/* Action 1: Instant In-App Data Sync (No Reload Required) */}
+        {/* Action 1: Load Latest Codebase Default Routines (20 items) */}
         <button
           type="button"
-          onClick={handleInstantSyncMenuOnly}
-          className="w-full py-3 px-4 rounded-xl bg-indigo-600/90 hover:bg-indigo-600 text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md shadow-indigo-600/20 border border-indigo-500/30"
+          onClick={handleLoadCodebaseDefaults}
+          className="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-lg shadow-emerald-500/25 cursor-pointer"
         >
-          <Sparkles className="w-4 h-4 text-amber-300" />
-          <span>☁️ 現在の種目データをクラウドに即時保存・同期</span>
+          <Sparkles className="w-4 h-4 text-slate-950" />
+          <span>⚡ 最新コードの規定メニュー（全3メニュー・20種目）を一発反映</span>
         </button>
 
-        {/* Action 2: Full App Code Update (SW, Cache, Hard Reload) - Strictly preserves user data */}
+        {/* Action 2: Full App Code Update (SW, Cache, Hard Reload) */}
         <button
           type="button"
           disabled={isForceUpdating}
@@ -1250,12 +1267,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               if (onForceUpdateToLatest) {
                 await onForceUpdateToLatest();
               } else {
-                const current = StorageService.getRoutines();
-                const now = Date.now();
-                StorageService.saveRoutines(current, true);
-                StorageService.setLastLocalEditTime(now);
-                await CloudSyncService.uploadAllRoutines(syncKey, current, now);
-
                 if (typeof window !== 'undefined') {
                   if ('serviceWorker' in navigator) {
                     const registrations = await navigator.serviceWorker.getRegistrations();
@@ -1277,10 +1288,20 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               window.location.reload();
             }
           }}
-          className="w-full py-3.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-lg shadow-emerald-500/20"
+          className="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all border border-slate-700 cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 ${isForceUpdating ? 'animate-spin' : ''}`} />
-          <span>{isForceUpdating ? '更新処理中…' : '🚀 アプリを最新プログラムに更新（種目・修正内容は完全保持）'}</span>
+          <span>{isForceUpdating ? '更新処理中…' : '🔄 キャッシュ完全消去＆最新プログラム強制再読み込み'}</span>
+        </button>
+
+        {/* Action 3: Instant In-App Data Sync */}
+        <button
+          type="button"
+          onClick={handleInstantSyncMenuOnly}
+          className="w-full py-2.5 px-3 rounded-xl bg-indigo-950/50 hover:bg-indigo-900/50 text-indigo-300 font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all border border-indigo-500/30 cursor-pointer"
+        >
+          <UploadCloud className="w-4 h-4 text-indigo-400" />
+          <span>☁️ 現在の端末データをクラウドに手動保存・同期</span>
         </button>
       </div>
 
