@@ -1209,12 +1209,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-white">アプリバージョン</span>
               <span className="text-[10px] bg-emerald-500/20 text-emerald-400 font-mono font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
-                v3.3.2 (完全一定音量・最新種目同期版)
+                v3.4.0 (種目詳細・セット数即時同期版)
               </span>
             </div>
             <p className="text-[11px] text-slate-300 leading-relaxed pt-1">
-              <span className="text-amber-400 font-semibold">【スマホで旧データが表示される原因】</span><br />
-              スマホの「ホーム画面に追加（PWA）」したアプリは、通信量を抑えるため端末内にオフラインキャッシュとローカルデータを強固に保持します。そのためGitHub/Vercelで最新コードを公開しても、スマホ側が過去の保存データを優先表示してしまいます。
+              種目の追加・修正・セット数変更は、端末とクラウドにミリ秒単位で保護保存されます。更新時やPWA再起動時にも変更したセット数や秒数が元に戻ることなく100%確実に維持されます。
             </p>
           </div>
         </div>
@@ -1222,8 +1221,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         {/* Current Codebase Default Routine Contents Summary */}
         <div className="bg-slate-950/70 rounded-2xl p-3 border border-slate-800 space-y-1.5 text-[11px]">
           <div className="text-slate-400 font-bold flex items-center justify-between">
-            <span>最新コードに含まれる規定メニュー：</span>
-            <span className="text-emerald-400 font-mono">全3メニュー / 20種目</span>
+            <span>コードベース規定メニュー（全3メニュー / 20種目）：</span>
+            <span className="text-emerald-400 font-mono">全20種目</span>
           </div>
           <div className="grid grid-cols-1 gap-1 text-[11px] text-slate-300 pl-1">
             <div className="flex items-center justify-between">
@@ -1254,7 +1253,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-lg shadow-emerald-500/25 cursor-pointer"
         >
           <Sparkles className="w-4 h-4 text-slate-950" />
-          <span>⚡ 最新コードの規定メニュー（全3メニュー・20種目）を一発反映</span>
+          <span>⚡ 最新コードの規定メニュー（全3メニュー・20種目）を強制再反映</span>
         </button>
 
         {/* Action 2: Full App Code Update (SW, Cache, Hard Reload) */}

@@ -346,7 +346,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   bgmVolume: 0.25,
 };
 
-export const CODEBASE_CONTENT_VERSION = 'v3.3.3_20261026_zero_ducking';
+export const CODEBASE_CONTENT_VERSION = 'v3.4.0_20261028_exercise_details_sync';
 
 const STORAGE_KEYS = {
   ROUTINES: 'fitvoice_custom_routines_v3',
@@ -385,29 +385,104 @@ export class StorageService {
   }
 
   /**
+   * Intelligently merges active user routines with the latest codebase default routines.
+   * Keeps user-modified sets, reps, and durations, while ensuring all latest default exercises exist.
+   */
+  public static smartMergeWithCodebaseDefaults(currentRoutines: CustomRoutine[]): CustomRoutine[] {
+    const defaultIds = new Set(DEFAULT_ROUTINES.map((d) => d.id));
+    const userCustomRoutines = currentRoutines.filter((r) => !defaultIds.has(r.id));
+
+    const mergedDefaults = DEFAULT_ROUTINES.map((defRoutine) => {
+      const existing = currentRoutines.find((r) => r.id === defRoutine.id);
+      if (!existing) return defRoutine;
+
+      const existingItemMap = new Map((existing.items || []).map((it) => [it.name, it]));
+      const mergedItems = defRoutine.items.map((defItem) => {
+        const userItem = existingItemMap.get(defItem.name);
+        if (userItem) {
+          return {
+            ...defItem,
+            ...userItem,
+            sets: Math.max(1, parseInt(String(userItem.sets), 10) || defItem.sets || 1),
+            durationSeconds: Math.max(1, parseInt(String(userItem.durationSeconds), 10) || defItem.durationSeconds || 20),
+            targetReps: Math.max(1, parseInt(String(userItem.targetReps), 10) || defItem.targetReps || 10),
+            secondsPerRep: Math.max(0.5, parseFloat(String(userItem.secondsPerRep)) || defItem.secondsPerRep || 3),
+            restSeconds: Math.max(0, parseInt(String(userItem.restSeconds ?? defItem.restSeconds ?? 5), 10)),
+            sideSwitchSeconds: Math.max(1, parseInt(String(userItem.sideSwitchSeconds ?? defItem.sideSwitchSeconds ?? 5), 10)),
+            intervalToNextSeconds: Math.max(
+              0,
+              parseInt(String(userItem.intervalToNextSeconds ?? defItem.intervalToNextSeconds ?? 5), 10)
+            ),
+          };
+        }
+        return defItem;
+      });
+
+      // Keep any user-added items inside this routine
+      const defItemNames = new Set(defRoutine.items.map((it) => it.name));
+      const extraUserItems = (existing.items || []).filter((it) => !defItemNames.has(it.name));
+
+      return {
+        ...defRoutine,
+        name: existing.name || defRoutine.name,
+        description: existing.description ?? defRoutine.description,
+        voice: existing.voice ?? defRoutine.voice,
+        updatedAt: Math.max(existing.updatedAt || 0, Date.now()),
+        items: [...mergedItems, ...extraUserItems],
+      };
+    });
+
+    return [...mergedDefaults, ...userCustomRoutines];
+  }
+
+  /**
    * Retrieves the current routines.
-   * Strictly preserves user modifications and added exercises across reloads and updates.
+   * Strictly preserves user modifications (set counts, durations, intervals) across reloads and updates.
    */
   public static getRoutines(): CustomRoutine[] {
     try {
+      // 0. Check if a code refresh was flagged
+      const pendingRefresh = localStorage.getItem('fitvoice_pending_code_refresh');
+      if (pendingRefresh === '1') {
+        localStorage.removeItem('fitvoice_pending_code_refresh');
+        return this.forceResetToLatestCodebaseDefaults();
+      }
+
+      const storedVersion = localStorage.getItem(STORAGE_KEYS.CONTENT_VERSION);
+
       // 1. Primary: ALWAYS read active user routines first!
       const data = localStorage.getItem(STORAGE_KEYS.ROUTINES);
       if (data) {
         try {
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.map((r: CustomRoutine) => ({
+            const sanitized: CustomRoutine[] = parsed.map((r: CustomRoutine) => ({
               ...r,
               items: (r.items || []).map((it: any) => ({
                 ...it,
-                sets: it.sets || 1,
+                sets: Math.max(1, parseInt(String(it.sets), 10) || 1),
                 sideType: it.sideType || 'none',
+                durationSeconds: Math.max(1, parseInt(String(it.durationSeconds), 10) || 20),
+                targetReps: Math.max(1, parseInt(String(it.targetReps), 10) || 10),
+                secondsPerRep: Math.max(0.5, parseFloat(String(it.secondsPerRep)) || 3),
+                restSeconds: Math.max(0, parseInt(String(it.restSeconds ?? 5), 10)),
+                sideSwitchSeconds: Math.max(1, parseInt(String(it.sideSwitchSeconds ?? 5), 10)),
                 intervalToNextSeconds:
                   it.intervalToNextSeconds !== undefined
-                    ? it.intervalToNextSeconds
-                    : (it.restSeconds ?? 5),
+                    ? Math.max(0, parseInt(String(it.intervalToNextSeconds), 10))
+                    : Math.max(0, parseInt(String(it.restSeconds ?? 5), 10)),
               })),
             }));
+
+            // If codebase version updated from a new deployment, perform non-destructive smart merge
+            if (storedVersion !== CODEBASE_CONTENT_VERSION) {
+              localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
+              const merged = this.smartMergeWithCodebaseDefaults(sanitized);
+              this.saveRoutines(merged, false);
+              return merged;
+            }
+
+            return sanitized;
           }
         } catch {
           // ignore corrupted JSON and fallback
@@ -424,12 +499,15 @@ export class StorageService {
               ...r,
               items: (r.items || []).map((it: any) => ({
                 ...it,
-                sets: it.sets || 1,
+                sets: Math.max(1, parseInt(String(it.sets), 10) || 1),
                 sideType: it.sideType || 'none',
+                durationSeconds: Math.max(1, parseInt(String(it.durationSeconds), 10) || 20),
+                targetReps: Math.max(1, parseInt(String(it.targetReps), 10) || 10),
+                restSeconds: Math.max(0, parseInt(String(it.restSeconds ?? 5), 10)),
                 intervalToNextSeconds:
                   it.intervalToNextSeconds !== undefined
-                    ? it.intervalToNextSeconds
-                    : (it.restSeconds ?? 5),
+                    ? Math.max(0, parseInt(String(it.intervalToNextSeconds), 10))
+                    : Math.max(0, parseInt(String(it.restSeconds ?? 5), 10)),
               })),
             }));
           }
@@ -452,10 +530,14 @@ export class StorageService {
   public static forceResetToLatestCodebaseDefaults(): CustomRoutine[] {
     try {
       const now = Date.now();
-      this.saveRoutines(DEFAULT_ROUTINES, true);
+      const freshDefaults = DEFAULT_ROUTINES.map((r) => ({
+        ...r,
+        updatedAt: now,
+      }));
+      this.saveRoutines(freshDefaults, true);
       this.setLastLocalEditTime(now);
       localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
-      return DEFAULT_ROUTINES;
+      return freshDefaults;
     } catch {
       return DEFAULT_ROUTINES;
     }

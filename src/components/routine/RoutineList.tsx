@@ -51,6 +51,8 @@ export const RoutineList: React.FC<RoutineListProps> = ({
   // Quick voice modal state
   const [editingVoiceRoutine, setEditingVoiceRoutine] = useState<CustomRoutine | null>(null);
   const [playingPreviewId, setPlayingPreviewId] = useState<string | null>(null);
+  // Reset confirmation state
+  const [showSyncConfirm, setShowSyncConfirm] = useState(false);
 
   const handlePreviewRoutineVoice = (routine: CustomRoutine) => {
     setPlayingPreviewId(routine.id);
@@ -122,7 +124,7 @@ export const RoutineList: React.FC<RoutineListProps> = ({
             {onSyncLatestDefaults && (
               <button
                 type="button"
-                onClick={onSyncLatestDefaults}
+                onClick={() => setShowSyncConfirm(true)}
                 className="text-[11px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 px-2.5 py-1 rounded-lg border border-emerald-500/40 flex items-center gap-1.5 active:scale-95 transition-transform font-bold shadow-sm"
                 title="最新コードの規定メニュー（全20種目）を取り込む"
               >
@@ -452,6 +454,55 @@ export const RoutineList: React.FC<RoutineListProps> = ({
                 className="h-11 rounded-xl bg-red-500 hover:bg-red-400 text-white font-bold text-xs flex items-center justify-center shadow-lg shadow-red-500/20 transition-transform active:scale-95"
               >
                 削除する
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* In-app Reset / Sync to Codebase Defaults Confirmation Modal */}
+      {showSyncConfirm && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white">最新規定メニューの取り込み</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  全3メニュー・20種目を反映しますか？
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80 leading-relaxed">
+              最新コードの規定メニュー（動的7種目・体幹5種目・静的8種目）を端末とクラウドに反映します。
+              <span className="block mt-1 text-amber-400/90 text-[11px]">
+                ※ご自身で変更したセット数などの内容は初期規定値に再設定されます。
+              </span>
+            </p>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowSyncConfirm(false)}
+                className="h-11 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold text-xs flex items-center justify-center transition-colors"
+              >
+                キャンセル
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSyncConfirm(false);
+                  if (onSyncLatestDefaults) {
+                    onSyncLatestDefaults();
+                  }
+                }}
+                className="h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center shadow-lg shadow-emerald-500/20 transition-transform active:scale-95"
+              >
+                規定値を取り込む
               </button>
             </div>
           </div>

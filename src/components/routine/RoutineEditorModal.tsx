@@ -373,12 +373,23 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
       return;
     }
 
-    // Auto-clean exercise names: if left blank, provide default name
-    const cleanedItems = items.map((it, idx) => ({
+    // Auto-clean exercise names and strictly sanitize numeric fields (sets, duration, reps, rest, intervals)
+    const cleanedItems: RoutineExerciseItem[] = items.map((it, idx) => ({
       ...it,
+      id: it.id || `item-${Date.now()}-${idx + 1}`,
       name: it.name.trim() || `種目 ${idx + 1}`,
       notes: it.notes ? it.notes.trim() : '',
-      intervalToNextSeconds: it.intervalToNextSeconds ?? it.restSeconds ?? 5,
+      sets: Math.max(1, parseInt(String(it.sets), 10) || 1),
+      durationSeconds: Math.max(1, parseInt(String(it.durationSeconds), 10) || 20),
+      targetReps: Math.max(1, parseInt(String(it.targetReps), 10) || 10),
+      secondsPerRep: Math.max(0.5, parseFloat(String(it.secondsPerRep)) || 3),
+      sideType: it.sideType || 'none',
+      sideSwitchSeconds: Math.max(1, parseInt(String(it.sideSwitchSeconds ?? 5), 10)),
+      restSeconds: Math.max(0, parseInt(String(it.restSeconds ?? 5), 10)),
+      intervalToNextSeconds: Math.max(
+        0,
+        parseInt(String(it.intervalToNextSeconds ?? it.restSeconds ?? 5), 10)
+      ),
     }));
 
     const voiceOverride: RoutineVoiceOverride = {
@@ -903,27 +914,62 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                       </select>
                     </div>
 
-                    {/* Sets Count Stepper (セット回数) */}
+                    {/* Sets Count Stepper & 1-Tap Chips (セット回数) */}
                     <div className="space-y-1">
-                      <span className="text-[10px] text-slate-400 block font-semibold">セット回数</span>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] text-slate-400 block font-semibold">セット回数</span>
+                        <span className="text-[10px] font-mono font-bold text-cyan-400">
+                          {item.sets || 1}set
+                        </span>
+                      </div>
                       <div className="flex items-center bg-slate-900 border border-slate-750 rounded-lg p-0.5">
                         <button
                           type="button"
                           onClick={() => updateItem(idx, { sets: Math.max(1, (item.sets || 1) - 1) })}
-                          className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 font-bold"
+                          className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-700 active:scale-95 flex items-center justify-center text-slate-300 font-bold"
+                          title="1セット減らす"
                         >
                           -
                         </button>
-                        <div className="flex-1 text-center font-mono font-bold text-xs text-white">
-                          {item.sets || 1} セット
+                        <div className="flex-1 flex items-center justify-center">
+                          <input
+                            type="number"
+                            min="1"
+                            max="10"
+                            value={item.sets || 1}
+                            onChange={(e) => {
+                              const val = Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1));
+                              updateItem(idx, { sets: val });
+                            }}
+                            className="w-8 text-center font-mono font-bold text-xs text-white bg-transparent focus:outline-none"
+                          />
+                          <span className="text-[11px] text-slate-400 font-medium">セット</span>
                         </div>
                         <button
                           type="button"
                           onClick={() => updateItem(idx, { sets: Math.min(10, (item.sets || 1) + 1) })}
-                          className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 font-bold"
+                          className="w-7 h-7 rounded bg-slate-800 hover:bg-slate-700 active:scale-95 flex items-center justify-center text-slate-300 font-bold"
+                          title="1セット増やす"
                         >
                           +
                         </button>
+                      </div>
+                      {/* 1-Tap Quick Set Chips */}
+                      <div className="flex items-center gap-1 pt-0.5">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => updateItem(idx, { sets: s })}
+                            className={`flex-1 h-5 rounded text-[9px] font-bold transition-all border ${
+                              (item.sets || 1) === s
+                                ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm'
+                                : 'bg-slate-950/70 hover:bg-slate-800 text-slate-400 border-slate-750'
+                            }`}
+                          >
+                            {s}
+                          </button>
+                        ))}
                       </div>
                     </div>
                   </div>

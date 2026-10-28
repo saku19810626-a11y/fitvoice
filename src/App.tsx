@@ -47,13 +47,21 @@ export default function App() {
     setVoiceSettings(StorageService.getVoiceSettings());
 
     // If opened on smartphone via QR code / link with ?syncKey in URL,
-    // this is a receiver device: fetch latest from server immediately
+    // this is a receiver device: fetch latest from server only if cloud is genuinely newer
     const isReceiver = typeof window !== 'undefined' && window.location.search.includes('syncKey');
     if (isReceiver) {
       CloudSyncService.fetchLatestFromCloud(syncKey).then((latest) => {
         if (latest && latest.length > 0) {
-          setRoutines(latest);
-          StorageService.saveRoutines(latest, false);
+          const localLastEdit = StorageService.getLastLocalEditTime();
+          const cloudUpdatedAt = parseInt(localStorage.getItem('fitvoice_last_sync_ts_v1') || '0', 10);
+          if (cloudUpdatedAt > localLastEdit || localLastEdit === 0) {
+            setRoutines(latest);
+            StorageService.saveRoutines(latest, false);
+          } else {
+            // Local is newer: preserve local routines and update cloud
+            const currentLocal = StorageService.getRoutines();
+            CloudSyncService.uploadAllRoutines(syncKey, currentLocal, localLastEdit);
+          }
         }
       });
     }
@@ -251,15 +259,11 @@ export default function App() {
 
   const handleForceUpdateToLatest = async () => {
     try {
-      // 1. Preserve current routines and back them up to cloud with fresh timestamp
-      const current = StorageService.getRoutines();
-      const now = Date.now();
-      StorageService.saveRoutines(current, true);
-      StorageService.setLastLocalEditTime(now);
-      await CloudSyncService.uploadAllRoutines(syncKey, current, now);
-
-      // 2. Clear Service Workers & all CacheStorage caches so browser fetches latest code
+      // 1. Mark pending code refresh and clear cache version so boot cleanly merges latest code
       if (typeof window !== 'undefined') {
+        localStorage.setItem('fitvoice_pending_code_refresh', '1');
+        localStorage.removeItem('fitvoice_content_version');
+
         if ('serviceWorker' in navigator) {
           const registrations = await navigator.serviceWorker.getRegistrations();
           for (const reg of registrations) {
@@ -276,7 +280,7 @@ export default function App() {
 
       setToastMessage('最新プログラムに更新しました！再読み込み中…');
 
-      // 3. Force browser to reload with cache buster
+      // 2. Force browser to reload with cache buster
       setTimeout(() => {
         if (typeof window !== 'undefined') {
           const cleanPath = window.location.origin + window.location.pathname;
