@@ -399,6 +399,7 @@ export default function App() {
         isOpen={isPlayerOpen}
         onClose={() => setIsPlayerOpen(false)}
         onOpenSmartphoneVoiceGuide={() => setIsSmartphoneVoiceModalOpen(true)}
+        onUpdateVoiceSettings={handleUpdateVoiceSettings}
       />
 
       {/* Routine Custom Creation & Editor Modal */}

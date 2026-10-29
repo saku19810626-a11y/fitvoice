@@ -454,6 +454,7 @@ class AudioEngine {
 
   // Background Audio & Workout BGM Ducking Engine
   private masterCompressor: DynamicsCompressorNode | null = null;
+  private voiceGainNode: GainNode | null = null;
   private sfxGainNode: GainNode | null = null;
   private bgmGainNode: GainNode | null = null;
   private duckGainNode: GainNode | null = null;
@@ -678,7 +679,6 @@ class AudioEngine {
       const jaVoices = list.filter((v) => v.lang.startsWith('ja') || v.lang.includes('JP'));
       return jaVoices[0] || null;
     } else if (
-      characterId === 'natural' ||
       characterId === 'cheerful' ||
       characterId === 'motivator' ||
       characterId === 'calm'
@@ -687,6 +687,7 @@ class AudioEngine {
       if (female) return female;
     }
 
+    // Default 'natural' (標準トレーナー): use primary Japanese standard system voice
     const jaVoices = list.filter((v) => v.lang.startsWith('ja') || v.lang.includes('JP'));
     return jaVoices[0] || null;
   }
@@ -710,9 +711,15 @@ class AudioEngine {
       compressor.connect(this.audioCtx.destination);
       this.masterCompressor = compressor;
 
+      // Dedicated loud & clear voice guidance bus with adjustable volume and booster (routed through master limiter)
+      const voiceBus = this.audioCtx.createGain();
+      voiceBus.gain.setValueAtTime(1.0, this.audioCtx.currentTime);
+      voiceBus.connect(this.masterCompressor);
+      this.voiceGainNode = voiceBus;
+
       // Dedicated clean sound effects bus (routed through master compressor)
       const sfx = this.audioCtx.createGain();
-      sfx.gain.setValueAtTime(0.35, this.audioCtx.currentTime);
+      sfx.gain.setValueAtTime(0.70, this.audioCtx.currentTime);
       sfx.connect(this.masterCompressor);
       this.sfxGainNode = sfx;
     }
@@ -720,6 +727,18 @@ class AudioEngine {
       this.audioCtx.resume().catch(() => {});
     }
     return this.audioCtx;
+  }
+
+  /**
+   * Directly sets the master voice gain in real time (e.g. 0.5 to 2.0x boost)
+   */
+  public setMasterVoiceVolume(vol: number) {
+    try {
+      if (this.audioCtx && this.voiceGainNode) {
+        const safe = Math.max(0.1, Math.min(2.5, vol));
+        this.voiceGainNode.gain.setValueAtTime(safe, this.audioCtx.currentTime);
+      }
+    } catch {}
   }
 
   // --- Web Audio Voice Clip Playback (Zero-Ducking of Spotify/Apple Music) ---
@@ -731,12 +750,8 @@ class AudioEngine {
    */
   public isWebAudioVoiceMode(settings?: VoiceSettings): boolean {
     if (!settings) return false;
-    return (
-      settings.guidanceAudioMode === 'webaudio_voice' ||
-      settings.guidanceAudioMode === 'music_priority' ||
-      (settings.bgmConstantVolume === true && settings.musicDuckingEnabled === false) ||
-      this.constantVolumeMode
-    );
+    // Only return true when explicitly set to 'webaudio_voice'
+    return settings.guidanceAudioMode === 'webaudio_voice';
   }
 
   /**
@@ -744,7 +759,7 @@ class AudioEngine {
    * Because it routes through the ambient AudioContext rather than window.speechSynthesis,
    * mobile operating systems (iOS Safari and Android Chrome) DO NOT duck or dip Spotify/Apple Music!
    */
-  public async playVoiceClip(clipId: string, volume = 0.95, settings?: VoiceSettings): Promise<boolean> {
+  public async playVoiceClip(clipId: string, volume = 1.0, settings?: VoiceSettings): Promise<boolean> {
     if (typeof window === 'undefined') return false;
     try {
       this.ensureAmbientCarrier();
@@ -770,12 +785,17 @@ class AudioEngine {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       const gainNode = ctx.createGain();
-      const safeVol = Math.max(0.1, Math.min(1.0, volume));
+
+      // Amplify voice volume so it stands out powerfully above background music (up to 200% boost)
+      const userVol = settings?.speechVolume ?? 1.2;
+      const safeVol = Math.max(0.1, Math.min(2.5, volume * userVol));
       gainNode.gain.setValueAtTime(safeVol, ctx.currentTime);
 
       source.connect(gainNode);
-      if (this.sfxGainNode) {
-        gainNode.connect(this.sfxGainNode);
+      if (this.voiceGainNode) {
+        gainNode.connect(this.voiceGainNode);
+      } else if (this.masterCompressor) {
+        gainNode.connect(this.masterCompressor);
       } else {
         gainNode.connect(ctx.destination);
       }
@@ -1254,21 +1274,25 @@ class AudioEngine {
         }
       }
 
-      // Ready / In position cues
-      if (clean.includes('構え') || clean.includes('準備') || clean.includes('Ready') || clean.includes('ポジション')) {
+      // Isolated ready / in position cues (only if the text is strictly a brief cue, not a full exercise announcement)
+      const isPureReadyCue =
+        clean === '構え' ||
+        clean === '構えて' ||
+        clean === '構えて！' ||
+        clean === '準備' ||
+        clean === '準備！' ||
+        clean === 'ready' ||
+        clean === 'ポジション';
+
+      if (isPureReadyCue) {
         this.playReadyVoice(settings);
         if (onEndCallback) onEndCallback();
         return;
       }
 
-      // If constant volume mode or webaudio_voice is active, NEVER call window.speechSynthesis.speak!
-      // This prevents iOS CoreAudio AVSpeechSynthesizer from ducking background music (Spotify, etc.).
-      if (this.constantVolumeMode || settings.guidanceAudioMode === 'webaudio_voice') {
-        if (clean.includes('セット') || clean.includes('秒') || clean.includes('回') || clean.includes('次は')) {
-          this.playReadyVoice(settings);
-        } else {
-          this.playRepTone(settings.soundVolume);
-        }
+      // Isolated rest cue
+      if (clean === '休憩' || clean === 'レスト' || clean === '息を整えて') {
+        this.playRestVoice(settings);
         if (onEndCallback) onEndCallback();
         return;
       }
@@ -1318,12 +1342,17 @@ class AudioEngine {
 
       utterance.rate = Math.max(0.70, Math.min(1.60, targetRate));
 
-      // Distinct, pronounced pitch per character (range 0.50 - 1.50)
       const targetPitch = settings.speechPitch ?? charPreset.speechPitch ?? 1.0;
       utterance.pitch = Math.max(0.50, Math.min(1.50, targetPitch));
 
-      const speechVol = Math.max(0.2, Math.min(1.0, settings.speechVolume ?? 1.0));
+      const requestedVol = settings.speechVolume ?? 1.2;
+      this.setMasterVoiceVolume(requestedVol);
+      const speechVol = Math.max(0.2, Math.min(1.0, requestedVol));
       utterance.volume = speechVol;
+
+      if (requestedVol >= 1.2) {
+        utterance.pitch = Math.min(1.4, utterance.pitch * 1.05);
+      }
 
       // 2. Select optimal voice engine matching character identity
       const voices = this.getAvailableVoices();
@@ -2139,6 +2168,29 @@ class AudioEngine {
         ? '一定音量検証に合格: 種目間・カウント読み上げ時・長秒数インターバルでも音量は100%一定に維持され、減衰・増幅・上下動は一切発生しません。'
         : '検証失敗: 音量ゲインの変動が検出されました。',
     };
+  }
+
+  /**
+   * Performs an instant audible live speech & sound test at the chosen volume.
+   * Lets users verify that exercise announcements and rep cues cut through background music.
+   */
+  public testVoiceVolume(volume: number, settings: VoiceSettings) {
+    this.unlockAudio();
+    const safeVol = Math.max(0.2, Math.min(2.0, volume));
+    this.setMasterVoiceVolume(safeVol);
+
+    const testSettings: VoiceSettings = {
+      ...settings,
+      speechVolume: safeVol,
+    };
+
+    const pct = Math.round(safeVol * 100);
+    const boostLabel = safeVol >= 1.5 ? '（大音量ブースト）' : safeVol >= 1.2 ? '（推奨音量）' : '';
+    const sampleText = `次はフロントプランク、15秒。音声ガイド音量は${pct}パーセント${boostLabel}です。構えて、スタート！`;
+
+    this.speak(sampleText, testSettings, true);
+    // Play a crisp test tone through the voice bus so the volume level is instantly audible
+    this.playTone(880, 120, 'triangle', Math.min(1.0, safeVol * 0.7));
   }
 
   // --- Screen Wake Lock API ---

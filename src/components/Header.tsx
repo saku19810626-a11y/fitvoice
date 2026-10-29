@@ -129,15 +129,20 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Voice On/Off Toggle Button */}
         <button
           onClick={toggleVoice}
-          className={`p-1.5 sm:p-2 rounded-xl transition-colors min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center active:scale-95 ${
+          className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-colors min-h-[34px] min-w-[34px] sm:min-h-[38px] flex items-center justify-center gap-1 active:scale-95 ${
             voiceSettings.enabled
               ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25'
               : 'bg-slate-850 text-slate-400 border border-slate-750 hover:bg-slate-800'
           }`}
-          title={voiceSettings.enabled ? '音声読み上げ ON' : '音声読み上げ OFF'}
+          title={voiceSettings.enabled ? `音声読み上げ ON (音量${Math.round((voiceSettings.speechVolume ?? 1.2) * 100)}%)` : '音声読み上げ OFF'}
           aria-label="音声切り替え"
         >
           {voiceSettings.enabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          {voiceSettings.enabled && (
+            <span className="hidden sm:inline font-mono text-[10px] font-bold text-emerald-300">
+              {Math.round((voiceSettings.speechVolume ?? 1.2) * 100)}%
+            </span>
+          )}
         </button>
       </div>
     </header>

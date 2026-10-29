@@ -18,9 +18,11 @@ import {
   Clock,
   Smartphone,
   Music,
+  Sliders,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { CustomRoutine, RoutineExerciseItem, VoiceSettings, SideType, BgmMode } from '../../types';
+import { StorageService } from '../../utils/storage';
 import {
   audioEngine,
   resolveRoutineVoiceSettings,
@@ -35,6 +37,7 @@ interface RoutinePlayerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenSmartphoneVoiceGuide?: () => void;
+  onUpdateVoiceSettings?: (settings: VoiceSettings) => void;
 }
 
 type PlayerPhase = 'prep' | 'active' | 'side_switch' | 'rest' | 'finished';
@@ -45,6 +48,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   isOpen,
   onClose,
   onOpenSmartphoneVoiceGuide,
+  onUpdateVoiceSettings,
 }) => {
   // Resolve effective voice settings for this specific routine
   const effectiveVoiceSettings = useMemo<VoiceSettings>(() => {
@@ -59,6 +63,30 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   const [currentSet, setCurrentSet] = useState(1);
   const [currentSide, setCurrentSide] = useState<'single' | 'first' | 'second'>('single');
   const [phase, setPhase] = useState<PlayerPhase>('prep');
+
+  // Voice Volume Adjustment & Booster Modal
+  const [showVoiceVolumeModal, setShowVoiceVolumeModal] = useState(false);
+  const [currentVoiceVolume, setCurrentVoiceVolume] = useState<number>(effectiveVoiceSettings.speechVolume ?? 1.2);
+
+  useEffect(() => {
+    if (effectiveVoiceSettings.speechVolume !== undefined) {
+      setCurrentVoiceVolume(effectiveVoiceSettings.speechVolume);
+    }
+  }, [effectiveVoiceSettings.speechVolume]);
+
+  const handleVolumeChange = (newVol: number) => {
+    const clamped = Math.max(0.2, Math.min(2.0, Math.round(newVol * 100) / 100));
+    setCurrentVoiceVolume(clamped);
+    audioEngine.setMasterVoiceVolume(clamped);
+    const updated = {
+      ...voiceSettings,
+      speechVolume: clamped,
+    };
+    if (onUpdateVoiceSettings) {
+      onUpdateVoiceSettings(updated);
+    }
+    StorageService.saveVoiceSettings(updated);
+  };
 
   // Timers and Reps
   const [remainingSeconds, setRemainingSeconds] = useState(3);
@@ -200,18 +228,9 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       setIsPaused(false);
       announcedRefs.current.clear();
       isAnnouncingPrepRef.current = false;
-    } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice' || shouldKeepConstant) {
-      // In zero-ducking Web Audio voice mode, play the crisp non-ducking 'ready' clip without iOS AVSpeech ducking
-      setRemainingSeconds(prepConfigSec);
-      setCurrentReps(0);
-      setIsPaused(false);
-      announcedRefs.current.clear();
-      isAnnouncingPrepRef.current = false;
-      audioEngine.playReadyVoice(effectiveVoiceSettings);
     } else {
-      const speechSec = effectiveVoiceSettings.announceExerciseNameInWebAudioMode !== false
-        ? audioEngine.estimateSpeechDurationSeconds(prepPhrase, effectiveVoiceSettings)
-        : 1.0;
+      // In all voice guidance modes, announce the exercise name and set details clearly!
+      const speechSec = audioEngine.estimateSpeechDurationSeconds(prepPhrase, effectiveVoiceSettings);
       const effectivePrepSec = Math.max(prepConfigSec, Math.ceil(speechSec) + 2);
 
       setRemainingSeconds(effectivePrepSec);
@@ -219,15 +238,10 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       setIsPaused(false);
       announcedRefs.current.clear();
 
-      if (effectiveVoiceSettings.announceExerciseNameInWebAudioMode !== false) {
-        isAnnouncingPrepRef.current = true;
-        audioEngine.speak(prepPhrase, effectiveVoiceSettings, true, () => {
-          isAnnouncingPrepRef.current = false;
-        });
-      } else {
+      isAnnouncingPrepRef.current = true;
+      audioEngine.speak(prepPhrase, effectiveVoiceSettings, true, () => {
         isAnnouncingPrepRef.current = false;
-        audioEngine.playReadyVoice(effectiveVoiceSettings);
-      }
+      });
     }
   };
 
@@ -253,11 +267,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             }
             if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only' || effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
               // Chime/tone only
-            } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+            } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+              audioEngine.playStartVoice(effectiveVoiceSettings);
+            } else {
               const startCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'start');
               audioEngine.speak(startCall, effectiveVoiceSettings, true);
-            } else {
-              audioEngine.playStartVoice(effectiveVoiceSettings);
             }
 
             // Move to active phase
@@ -278,11 +292,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             if (effectiveVoiceSettings.announceMilestones) {
               if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
                 // Beep tone only
-              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+                audioEngine.playCountdownVoice(nextCount, effectiveVoiceSettings);
+              } else {
                 const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, nextCount);
                 audioEngine.speak(countCall, effectiveVoiceSettings, true);
-              } else {
-                audioEngine.playCountdownVoice(nextCount, effectiveVoiceSettings);
               }
             }
           }
@@ -305,11 +319,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
                 setTimeout(() => {
                   audioEngine.playTone(1046.5, 140, 'sine', effectiveVoiceSettings.soundVolume * 0.45);
                 }, 90);
-              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+                audioEngine.playHalfwayVoice(effectiveVoiceSettings);
+              } else {
                 const halfCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'half');
                 audioEngine.speak(halfCall, effectiveVoiceSettings, false);
-              } else {
-                audioEngine.playHalfwayVoice(effectiveVoiceSettings);
               }
             }
           }
@@ -320,11 +334,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             if (effectiveVoiceSettings.announceMilestones) {
               if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
                 audioEngine.playTone(659.25, 120, 'triangle', effectiveVoiceSettings.soundVolume * 0.4);
-              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+                audioEngine.playTenSecondsVoice(effectiveVoiceSettings);
+              } else {
                 const tenCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'tenSec');
                 audioEngine.speak(tenCall, effectiveVoiceSettings, false);
-              } else {
-                audioEngine.playTenSecondsVoice(effectiveVoiceSettings);
               }
             }
           }
@@ -337,11 +351,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             if (effectiveVoiceSettings.announceMilestones) {
               if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
                 // Beep tone only
-              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+                audioEngine.playCountdownVoice(next, effectiveVoiceSettings);
+              } else {
                 const countCall = getCountdownPhrase(effectiveVoiceSettings.voiceCharacter, next);
                 audioEngine.speak(countCall, effectiveVoiceSettings, true);
-              } else {
-                audioEngine.playCountdownVoice(next, effectiveVoiceSettings);
               }
             }
           }
@@ -362,12 +376,12 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
                 setTimeout(() => {
                   audioEngine.playTone(1046.5, 180, 'sine', effectiveVoiceSettings.soundVolume * 0.5);
                 }, 110);
-              } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+              } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+                audioEngine.playSideSwitchVoice(currentItem.sideType === 'front_back', effectiveVoiceSettings);
+              } else {
                 const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
                 const sideCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
                 audioEngine.speak(sideCall, effectiveVoiceSettings, true);
-              } else {
-                audioEngine.playSideSwitchVoice(currentItem.sideType === 'front_back', effectiveVoiceSettings);
               }
 
               const switchSec =
@@ -393,11 +407,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             audioEngine.playCountdownTone(true, effectiveVoiceSettings.soundVolume, 0);
             if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
               // Beep tone only
-            } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+            } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+              audioEngine.playStartVoice(effectiveVoiceSettings);
+            } else {
               const call = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'start');
               audioEngine.speak(call, effectiveVoiceSettings, true);
-            } else {
-              audioEngine.playStartVoice(effectiveVoiceSettings);
             }
             setPhase('active');
             if (currentItem.type === 'time') {
@@ -411,10 +425,10 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           if (nextCount <= 3 && nextCount >= 1) {
             audioEngine.playCountdownTone(false, effectiveVoiceSettings.soundVolume, nextCount);
             if (effectiveVoiceSettings.guidanceAudioMode !== 'chime_only') {
-              if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
-                audioEngine.speak(String(nextCount), effectiveVoiceSettings, true);
-              } else {
+              if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
                 audioEngine.playCountdownVoice(nextCount, effectiveVoiceSettings);
+              } else {
+                audioEngine.speak(String(nextCount), effectiveVoiceSettings, true);
               }
             }
           }
@@ -503,11 +517,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
         } else {
           if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
             audioEngine.playRepTone(effectiveVoiceSettings.soundVolume);
-          } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+          } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+            audioEngine.playRepVoice(next, currentItem.targetReps, effectiveVoiceSettings);
+          } else {
             const finalCount = audioEngine.getRepPhonetic(next, effectiveVoiceSettings.phraseStyle);
             audioEngine.speak(finalCount, effectiveVoiceSettings, true);
-          } else {
-            audioEngine.playRepVoice(next, currentItem.targetReps, effectiveVoiceSettings);
           }
         }
 
@@ -522,16 +536,16 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             announcedRefs.current.clear();
             if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
               audioEngine.playSideSwitchChime(effectiveVoiceSettings.soundVolume);
-            } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+            } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+              window.setTimeout(() => {
+                audioEngine.playSideSwitchVoice(currentItem.sideType === 'front_back', effectiveVoiceSettings);
+              }, 350);
+            } else {
               const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
               const sideCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
               // Brief 350ms delay after final count and chime so words don't step on each other
               window.setTimeout(() => {
                 audioEngine.speak(sideCall, effectiveVoiceSettings, true);
-              }, 350);
-            } else {
-              window.setTimeout(() => {
-                audioEngine.playSideSwitchVoice(currentItem.sideType === 'front_back', effectiveVoiceSettings);
               }, 350);
             }
             const switchSec =
@@ -586,21 +600,23 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
         hasAnnouncedInRestRef.current = true;
         if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
           audioEngine.playTone(523.25, 180, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
-        } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+        } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+          audioEngine.playRestVoice(effectiveVoiceSettings);
+        } else {
           const targetNotice = `第${currentSet + 1}セット準備`;
           const restCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'rest', {
             targetNotice,
             intervalSec,
           });
           audioEngine.speak(restCall, effectiveVoiceSettings, true);
-        } else {
-          audioEngine.playRestVoice(effectiveVoiceSettings);
         }
       } else if (hasMoreItems && routine) {
         hasAnnouncedInRestRef.current = true;
         if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
           audioEngine.playTone(523.25, 180, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
-        } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+        } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+          audioEngine.playRestVoice(effectiveVoiceSettings);
+        } else {
           const nextItem = routine.items[nextIdx];
           const nextSets = nextItem.sets || 1;
           const nextSetNotice = nextSets > 1 ? '第1セット' : '';
@@ -611,8 +627,6 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             intervalSec,
           });
           audioEngine.speak(restCall, effectiveVoiceSettings, true);
-        } else {
-          audioEngine.playRestVoice(effectiveVoiceSettings);
         }
       }
     } else {
@@ -649,15 +663,15 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     // 3. Voice announcement after fanfare chord rings out cleanly
     if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
       // Fanfare only
-    } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+    } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+      window.setTimeout(() => {
+        audioEngine.playFinishVoice(effectiveVoiceSettings);
+      }, 750);
+    } else {
       const routineName = routine?.name || 'メニュー';
       window.setTimeout(() => {
         const completeCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'completed', { routineName });
         audioEngine.speak(completeCall, effectiveVoiceSettings, true);
-      }, 750);
-    } else {
-      window.setTimeout(() => {
-        audioEngine.playFinishVoice(effectiveVoiceSettings);
       }, 750);
     }
   };
@@ -679,11 +693,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
         announcedRefs.current.clear();
         if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only' || effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
           audioEngine.playSideSwitchChime(effectiveVoiceSettings.soundVolume);
-        } else if (effectiveVoiceSettings.guidanceAudioMode === 'tts_speech') {
+        } else if (effectiveVoiceSettings.guidanceAudioMode === 'webaudio_voice') {
+          audioEngine.playSideSwitchVoice(currentItem.sideType === 'front_back', effectiveVoiceSettings);
+        } else {
           const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
           audioEngine.speak(`${sideWord}。構えて`, effectiveVoiceSettings, true);
-        } else {
-          audioEngine.playSideSwitchVoice(currentItem.sideType === 'front_back', effectiveVoiceSettings);
         }
         const switchSec =
           currentItem.sideSwitchSeconds ??
@@ -794,6 +808,30 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
+            {/* Voice Volume Quick Button (20% - 200%) */}
+            <button
+              type="button"
+              onClick={() => setShowVoiceVolumeModal((v) => !v)}
+              className={`p-2 rounded-xl border transition-all active:scale-95 flex items-center gap-1.5 text-xs ${
+                showVoiceVolumeModal
+                  ? 'bg-emerald-500/25 border-emerald-500 text-emerald-300 ring-1 ring-emerald-500/40 shadow-sm'
+                  : currentVoiceVolume >= 1.2
+                  ? 'bg-slate-900 hover:bg-slate-800 border-emerald-500/40 text-emerald-300'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
+              }`}
+              title="音声ガイドの音量・音量ブースト (20%〜200%)"
+            >
+              <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="font-mono text-[10px] font-bold">
+                {Math.round(currentVoiceVolume * 100)}%
+              </span>
+              {currentVoiceVolume >= 1.2 && (
+                <span className="text-[8px] bg-emerald-500/20 text-emerald-300 px-1 py-0.2 rounded font-bold">
+                  {currentVoiceVolume >= 1.5 ? '大' : '推'}
+                </span>
+              )}
+            </button>
+
             {/* Live BGM Mode 1-Tap Toggle (ON / OFF) */}
             <button
               type="button"
@@ -842,6 +880,121 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             </button>
           </div>
         </div>
+
+      {/* Voice Volume & Booster Drawer / Overlay in Player */}
+      {showVoiceVolumeModal && (
+        <div className="w-full max-w-md mx-auto my-2 p-3.5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 border border-emerald-500/40 shadow-2xl space-y-3 animate-in fade-in slide-in-from-top-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                <Volume2 className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <span>音声ガイドの音量調整</span>
+                  <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+                    {Math.round(currentVoiceVolume * 100)}%
+                  </span>
+                  {currentVoiceVolume >= 1.5 ? (
+                    <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded font-bold border border-amber-500/30">
+                      特大ブースト
+                    </span>
+                  ) : currentVoiceVolume >= 1.2 ? (
+                    <span className="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded font-bold border border-emerald-500/30">
+                      音楽に最適(推奨)
+                    </span>
+                  ) : null}
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  音楽（Spotify等）を流していても声がはっきり通るよう調整できます
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowVoiceVolumeModal(false)}
+              className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Quick preset chips */}
+          <div className="space-y-1">
+            <div className="text-[10px] text-slate-400 font-semibold">ワンタップ音量プリセット:</div>
+            <div className="grid grid-cols-6 gap-1">
+              {[
+                { v: 0.5, label: '50%' },
+                { v: 0.8, label: '80%' },
+                { v: 1.0, label: '100%' },
+                { v: 1.2, label: '120%推' },
+                { v: 1.5, label: '150%大' },
+                { v: 2.0, label: '200%特' },
+              ].map((chip) => (
+                <button
+                  key={chip.v}
+                  type="button"
+                  onClick={() => handleVolumeChange(chip.v)}
+                  className={`py-1.5 rounded-xl text-[10px] font-bold transition-all active:scale-95 ${
+                    Math.abs(currentVoiceVolume - chip.v) < 0.03
+                      ? 'bg-emerald-500 text-slate-950 shadow-md font-black'
+                      : 'bg-slate-950/70 hover:bg-slate-800 text-slate-300 border border-slate-800'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Fine adjust Slider & Buttons */}
+          <div className="space-y-1 pt-1">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleVolumeChange(currentVoiceVolume - 0.1)}
+                className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-bold active:scale-95"
+                title="10%下げる"
+              >
+                -10%
+              </button>
+              <input
+                type="range"
+                min="0.20"
+                max="2.00"
+                step="0.05"
+                value={currentVoiceVolume}
+                onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+                className="flex-1 accent-emerald-500 cursor-pointer h-2 bg-slate-800 rounded-lg"
+              />
+              <button
+                type="button"
+                onClick={() => handleVolumeChange(currentVoiceVolume + 0.1)}
+                className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:bg-slate-800 text-emerald-300 text-xs font-bold active:scale-95"
+                title="10%上げる"
+              >
+                +10%
+              </button>
+            </div>
+            <div className="flex justify-between text-[9px] text-slate-500 font-mono px-1">
+              <span>20% (小)</span>
+              <span>100% (標準)</span>
+              <span className="text-emerald-400 font-bold">120% (音楽時推奨)</span>
+              <span>200% (特大)</span>
+            </div>
+          </div>
+
+          {/* Live Test Button */}
+          <button
+            type="button"
+            onClick={() => audioEngine.testVoiceVolume(currentVoiceVolume, effectiveVoiceSettings)}
+            className="w-full h-9 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-98 shadow-sm"
+          >
+            <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+            <span>🔊 試聴テスト（音楽を流しながら音量を確認）</span>
+          </button>
+        </div>
+      )}
 
       {/* Progress Bar */}
       <div className="w-full max-w-md mx-auto h-1.5 bg-slate-900 rounded-full overflow-hidden my-2">

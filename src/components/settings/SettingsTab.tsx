@@ -82,7 +82,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleResetVoiceToStandard = () => {
     update(DEFAULT_VOICE_SETTINGS);
     setActivePresetId('natural');
-    audioEngine.speak('音声設定を標準の女性ボイスに戻しました。１、２、３、スタート！', DEFAULT_VOICE_SETTINGS);
+    audioEngine.speak('音声設定を標準音声に戻しました。１、２、３、スタート！', DEFAULT_VOICE_SETTINGS);
   };
 
   const handleLoadCodebaseDefaults = async () => {
@@ -149,6 +149,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       speechRate: 1.05,
       voiceCharacter: 'natural',
       voiceURI: '',
+      guidanceAudioMode: 'tts_speech',
     };
     update(patch);
     setActivePresetId('natural');
@@ -166,6 +167,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       speechRate: 1.05,
       voiceCharacter: 'strict',
       voiceURI: maleVoice ? maleVoice.voiceURI : '',
+      guidanceAudioMode: 'tts_speech',
     };
     update(patch);
     setActivePresetId('strict');
@@ -179,13 +181,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleSetFemaleTone = () => {
     const femaleVoice = audioEngine.findFemaleJapaneseVoice();
     const patch: Partial<VoiceSettings> = {
-      speechPitch: 1.10,
+      speechPitch: 1.15,
       speechRate: 1.05,
-      voiceCharacter: 'natural',
+      voiceCharacter: 'cheerful',
       voiceURI: femaleVoice ? femaleVoice.voiceURI : '',
+      guidanceAudioMode: 'tts_speech',
     };
     update(patch);
-    setActivePresetId('natural');
+    setActivePresetId('cheerful');
     audioEngine.speak('女性のクリアボイスに設定しました。１、２、３、スタート！', {
       ...settings,
       ...patch,
@@ -283,7 +286,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleTestVoice = (customSettings?: VoiceSettings, customSample?: string) => {
     setIsPlayingTest(true);
     const target = customSettings || settings;
-    if (target.guidanceAudioMode === 'webaudio_voice' || (target.bgmConstantVolume && !target.musicDuckingEnabled)) {
+    if (target.guidanceAudioMode === 'webaudio_voice') {
       audioEngine.playCountdownVoice(3, target);
       setTimeout(() => audioEngine.playCountdownVoice(2, target), 650);
       setTimeout(() => audioEngine.playCountdownVoice(1, target), 1300);
@@ -295,7 +298,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     } else {
       const sample =
         customSample ||
-        '次は股関節ストレッチ、30秒です。スタート！ 半分経過。残り10秒。お疲れ様でした！次はサイドプランクです';
+        '次は股関節ストレッチ、30秒です。構えて、スタート！ 半分経過。残り10秒。お疲れ様でした！';
       audioEngine.speak(sample, target);
       setTimeout(() => setIsPlayingTest(false), 3500);
     }
@@ -591,6 +594,97 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </div>
         </div>
 
+        {/* Voice Volume & Boost Slider & Quick Presets (20% - 200%) */}
+        <div className="bg-slate-950/80 rounded-2xl p-4 border border-emerald-500/30 space-y-3 shadow-md">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                <Volume2 className="w-4 h-4" />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <span>音声ガイドの音量調整・音量ブースト</span>
+                  <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+                    {Math.round((settings.speechVolume ?? 1.2) * 100)}%
+                  </span>
+                  {(settings.speechVolume ?? 1.2) >= 1.5 ? (
+                    <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded font-bold border border-amber-500/30">
+                      特大ブースト
+                    </span>
+                  ) : (settings.speechVolume ?? 1.2) >= 1.2 ? (
+                    <span className="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded font-bold border border-emerald-500/30">
+                      推奨
+                    </span>
+                  ) : null}
+                </label>
+                <p className="text-[10px] text-slate-400">
+                  音楽（SpotifyやApple Music）を聴きながらのトレーニングでも、120%〜200%で声が埋もれずクリアに届きます
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => audioEngine.testVoiceVolume(settings.speechVolume ?? 1.2, settings)}
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs flex items-center gap-1 transition-all active:scale-95 shadow-sm"
+              title="この音量で試聴テスト"
+            >
+              <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>試聴</span>
+            </button>
+          </div>
+
+          {/* Quick preset buttons */}
+          <div className="grid grid-cols-6 gap-1.5">
+            {[
+              { v: 0.5, label: '50%' },
+              { v: 0.8, label: '80%' },
+              { v: 1.0, label: '100%' },
+              { v: 1.2, label: '120%推' },
+              { v: 1.5, label: '150%大' },
+              { v: 2.0, label: '200%特' },
+            ].map((p) => (
+              <button
+                key={p.v}
+                type="button"
+                onClick={() => {
+                  update({ speechVolume: p.v });
+                  audioEngine.setMasterVoiceVolume(p.v);
+                }}
+                className={`py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  Math.abs((settings.speechVolume ?? 1.2) - p.v) < 0.03
+                    ? 'bg-emerald-500 text-slate-950 shadow-sm font-black'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-800'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Slider */}
+          <div className="space-y-1">
+            <input
+              type="range"
+              min="0.20"
+              max="2.00"
+              step="0.05"
+              value={settings.speechVolume ?? 1.2}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                update({ speechVolume: val });
+                audioEngine.setMasterVoiceVolume(val);
+              }}
+              className="w-full accent-emerald-500 cursor-pointer h-2 bg-slate-800 rounded-lg"
+            />
+            <div className="flex justify-between text-[9px] text-slate-500 font-mono">
+              <span>20% (小さめ)</span>
+              <span>100% (標準)</span>
+              <span className="text-emerald-400 font-bold">120% (音楽時推奨)</span>
+              <span>200% (最大2倍ブースト)</span>
+            </div>
+          </div>
+        </div>
+
         {/* Speed & Pitch Manual Fine-tuning */}
         <div className="grid grid-cols-2 gap-4 pt-1">
           <div className="space-y-1">
@@ -844,12 +938,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             <div className="grid grid-cols-1 gap-2.5">
-              {/* Option A: Guaranteed Constant Volume Web Audio Voice (Default & Recommended) */}
+              {/* Option A: Unified Trainer Voice (Default & Recommended - prevents voice mixing) */}
               <button
                 type="button"
-                onClick={() => update({ guidanceAudioMode: 'webaudio_voice', bgmConstantVolume: true, musicDuckingEnabled: false })}
+                onClick={() => update({ guidanceAudioMode: 'tts_speech' })}
                 className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
-                  settings.guidanceAudioMode === 'webaudio_voice' || !settings.guidanceAudioMode
+                  settings.guidanceAudioMode === 'tts_speech' || !settings.guidanceAudioMode
                     ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
                 }`}
@@ -857,16 +951,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>完全一定音量Web Audioボイス（Spotify等の音量変動ゼロ・推奨）</span>
+                    <span>統一音声ガイダンス（声の混ざりを完全防止・推奨）</span>
                   </span>
-                  {(settings.guidanceAudioMode === 'webaudio_voice' || !settings.guidanceAudioMode) && (
+                  {(settings.guidanceAudioMode === 'tts_speech' || !settings.guidanceAudioMode) && (
                     <span className="text-[9px] bg-emerald-500/30 text-emerald-300 font-bold px-2 py-0.5 rounded-md">
                       推奨・標準
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed pl-6">
-                  カウント（1〜30）、残り回数（あと2回・ラスト1回）、3・2・1、構えて・スタート・半分経過・残り10秒・交代・休憩・完了を専用Web Audioボイスで明瞭に発音。SpotifyやApple Music等の外部音楽が上がったり下がったりせず、100%完全一定音量を維持します。
+                  種目名からカウント（3・2・1）、スタート合図、左右交代、休憩案内まで、選択した同一のトレーナー音声（標準・男性・女性）で一貫して読み上げます。途中で標準声と女性声が混ざる不具合を完全に防止します。
                 </p>
               </button>
 
@@ -896,12 +990,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </p>
               </button>
 
-              {/* Option C: iOS Device Speech Synthesis (Ducks background music) */}
+              {/* Option C: Fixed Web Audio Pre-recorded Clips */}
               <button
                 type="button"
-                onClick={() => update({ guidanceAudioMode: 'tts_speech' })}
+                onClick={() => update({ guidanceAudioMode: 'webaudio_voice', bgmConstantVolume: true, musicDuckingEnabled: false })}
                 className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
-                  settings.guidanceAudioMode === 'tts_speech'
+                  settings.guidanceAudioMode === 'webaudio_voice'
                     ? 'bg-amber-500/20 border-amber-500 text-white shadow-sm ring-1 ring-amber-500/40'
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
                 }`}
@@ -909,16 +1003,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <Volume2 className="w-4 h-4 text-amber-400" />
-                    <span>端末内蔵の合成音声（iOS仕様で音楽が自動減衰します）</span>
+                    <span>Web Audio固定ボイス（Spotify等の音楽音量変動ゼロ）</span>
                   </span>
-                  {settings.guidanceAudioMode === 'tts_speech' && (
+                  {settings.guidanceAudioMode === 'webaudio_voice' && (
                     <span className="text-[9px] bg-amber-500/30 text-amber-300 font-bold px-2 py-0.5 rounded-md">
                       選択中
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed pl-6">
-                  iOSやAndroidの内蔵TTS（Kyoko/Otoya等）で長文を読み上げます。※iOSのWebKit仕様（CoreAudio）により、発声のたびにSpotify等の外部音楽が自動で減衰し、終了後に音量が戻る現象が発生します。
+                  事前収録の固定クリップ音声でカウントやスタートを発音します。
                 </p>
               </button>
             </div>

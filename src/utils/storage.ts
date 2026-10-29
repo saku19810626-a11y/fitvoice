@@ -325,7 +325,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   voiceURI: '',
   speechRate: 1.0, // 自然な聞き取りやすい標準速度
   speechPitch: 1.0, // 自然な標準の高さ
-  speechVolume: 1.0,
+  speechVolume: 1.2, // デフォルト120%（音楽再生中でも音声ガイドがくっきり聞こえる推奨音量）
   phraseStyle: 'japanese_number', // いち, に, さん...
   announceMilestones: true, // "半分経過", "残り10秒", "3, 2, 1"
   announceRemainingReps: true, // 「あと2回」「ラスト1回」のアナウンス
@@ -340,13 +340,13 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   musicDuckingEnabled: false, // どんな時も音楽は一定音量（ダッキング無効）
   duckingAmount: 0.28,
   bgmConstantVolume: true, // FITVOICE起動中は常に完全一定音量モード（ゼロダッキング）
-  guidanceAudioMode: 'webaudio_voice', // Web Audioボイスクリップ再生（iOS/AndroidでSpotify等の音量が100%一定で維持される完全一定音量エンジン）
-  announceExerciseNameInWebAudioMode: false, // 構え・スタート・カウント・合図をすべてWeb Audioで再生し、OSによるSpotify減衰を根絶
+  guidanceAudioMode: 'tts_speech', // 統一音声読み上げ（種目名からカウント・合図まで同一の音声で一貫読み上げ、声の混ざりを完全防止）
+  announceExerciseNameInWebAudioMode: true, // 種目名（次はフロントプランク等）を確実に音声読み上げ
   bgmMode: 'off',
   bgmVolume: 0.25,
 };
 
-export const CODEBASE_CONTENT_VERSION = 'v3.4.0_20261028_exercise_details_sync';
+export const CODEBASE_CONTENT_VERSION = 'v3.4.2_20261028_unified_voice_consistency';
 
 const STORAGE_KEYS = {
   ROUTINES: 'fitvoice_custom_routines_v3',
@@ -588,9 +588,9 @@ export class StorageService {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (!data) return DEFAULT_VOICE_SETTINGS;
       const parsed = JSON.parse(data);
-      // Migrate to zero-ducking Web Audio voice guidance to guarantee 100% constant music volume
-      if (!parsed.guidanceAudioMode || parsed.guidanceAudioMode === 'tts_speech') {
-        parsed.guidanceAudioMode = 'webaudio_voice';
+      // Migrate to unified voice guidance mode to eliminate voice mixing issues on smartphones
+      if (!parsed.guidanceAudioMode || parsed.guidanceAudioMode === 'webaudio_voice') {
+        parsed.guidanceAudioMode = 'tts_speech';
       }
       if (parsed.bgmConstantVolume === undefined) {
         parsed.bgmConstantVolume = true;
@@ -598,8 +598,11 @@ export class StorageService {
       if (parsed.musicDuckingEnabled === undefined) {
         parsed.musicDuckingEnabled = false;
       }
-      if (parsed.announceExerciseNameInWebAudioMode === undefined) {
-        parsed.announceExerciseNameInWebAudioMode = false;
+      if (parsed.announceExerciseNameInWebAudioMode === undefined || parsed.announceExerciseNameInWebAudioMode === false) {
+        parsed.announceExerciseNameInWebAudioMode = true;
+      }
+      if (parsed.speechVolume === undefined) {
+        parsed.speechVolume = 1.2;
       }
       if (parsed.voiceCharacter === undefined) {
         parsed.voiceCharacter = 'natural';

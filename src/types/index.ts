@@ -45,7 +45,7 @@ export interface VoiceSettings {
   voiceURI: string;
   speechRate: number; // 0.8 to 1.4
   speechPitch: number; // 0.8 to 1.3
-  speechVolume: number; // 0.1 to 1.0
+  speechVolume: number; // 0.2 to 2.0 (20% - 200% 音量ブースト対応)
   phraseStyle: PhraseStyle;
   announceMilestones: boolean; // "半分経過", "残り10秒", "3, 2, 1"
   announceRemainingReps?: boolean; // 「あと2回」「ラスト1回」のアナウンス (デフォルト: true)
