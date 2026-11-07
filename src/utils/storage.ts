@@ -346,7 +346,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   bgmVolume: 0.25,
 };
 
-export const CODEBASE_CONTENT_VERSION = 'v3.4.4_20261101_constant_volume_zero_ducking';
+export const CODEBASE_CONTENT_VERSION = 'v3.4.5_20261107_sync_20_exercises_consistent';
 
 const STORAGE_KEYS = {
   ROUTINES: 'fitvoice_custom_routines_v3',
@@ -520,6 +520,24 @@ export class StorageService {
       return DEFAULT_ROUTINES;
     } catch {
       return DEFAULT_ROUTINES;
+    }
+  }
+
+  /**
+   * Intelligently syncs with codebase defaults while STRICTLY PRESERVING
+   * all user-modified sets, reps, durations, intervals, and custom items!
+   */
+  public static smartSyncWithCodebaseDefaults(): CustomRoutine[] {
+    try {
+      const current = this.getRoutines();
+      const merged = this.smartMergeWithCodebaseDefaults(current);
+      const now = Date.now();
+      this.saveRoutines(merged, true);
+      this.setLastLocalEditTime(now);
+      localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
+      return merged;
+    } catch {
+      return this.getRoutines();
     }
   }
 

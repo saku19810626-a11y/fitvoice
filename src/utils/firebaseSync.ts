@@ -122,9 +122,9 @@ export class CloudSyncService {
               ? Math.max(getLocalLastEditTime(), StorageService.getLastLocalEditTime())
               : StorageService.getLastLocalEditTime();
 
-            // Conflict Guard: If user made local edits more recently than this cloud snapshot,
+            // Conflict Guard: If user made local edits strictly AFTER this cloud snapshot (with >1500ms safety window),
             // NEVER overwrite the local changes! Instead, repair cloud with the latest local routines!
-            if (localLastEdit > cloudUpdatedAt) {
+            if (localLastEdit - cloudUpdatedAt > 1500) {
               const currentLocal = StorageService.getRoutines();
               if (currentLocal && currentLocal.length > 0) {
                 this.uploadAllRoutines(syncKey, currentLocal, localLastEdit);
@@ -132,8 +132,8 @@ export class CloudSyncService {
               return;
             }
 
-            // Already in sync: no update needed
-            if (localLastEdit === cloudUpdatedAt) {
+            // Already in sync or within safety tolerance: no update needed
+            if (localLastEdit === cloudUpdatedAt || Math.abs(localLastEdit - cloudUpdatedAt) <= 1500) {
               if (onStatusChange) {
                 onStatusChange({
                   connected: true,
@@ -144,7 +144,7 @@ export class CloudSyncService {
               return;
             }
 
-            // Cloud is genuinely newer: store in local cache and notify app
+            // Cloud is genuinely newer: store in local cache with updateTimestamp = false
             StorageService.saveRoutines(cloudRoutines, false);
             StorageService.setLastLocalEditTime(cloudUpdatedAt);
             localStorage.setItem(LAST_SYNC_TS_STORAGE, String(cloudUpdatedAt));
@@ -199,34 +199,40 @@ export class CloudSyncService {
   /**
    * Force download the latest routines from Firestore server (bypassing local cache)
    */
-  public static async fetchLatestFromCloud(syncKey: string): Promise<CustomRoutine[] | null> {
+  public static async fetchLatestFromCloud(
+    syncKey: string
+  ): Promise<{ routines: CustomRoutine[]; updatedAt: number; totalExercises: number } | null> {
     try {
       const syncDocRef = doc(db, 'sync_routines', syncKey);
-      const snapshot = await getDocFromServer(syncDocRef);
-      if (snapshot.exists()) {
-        const data = snapshot.data();
-        if (Array.isArray(data.routines) && data.routines.length > 0) {
-          StorageService.saveRoutines(data.routines);
-          if (data.updatedAt) {
-            localStorage.setItem(LAST_SYNC_TS_STORAGE, String(data.updatedAt));
-          }
-          return data.routines;
-        }
-      }
-    } catch (err) {
-      console.warn('Direct fetch from server failed, falling back to cache:', err);
+      let data: any = null;
+
       try {
-        const syncDocRef = doc(db, 'sync_routines', syncKey);
+        const snapshot = await getDocFromServer(syncDocRef);
+        if (snapshot.exists()) {
+          data = snapshot.data();
+        }
+      } catch (serverErr) {
+        console.warn('Direct getDocFromServer failed, attempting offline getDoc:', serverErr);
         const snapshot = await getDoc(syncDocRef);
         if (snapshot.exists()) {
-          const data = snapshot.data();
-          if (Array.isArray(data.routines) && data.routines.length > 0) {
-            return data.routines;
-          }
+          data = snapshot.data();
         }
-      } catch {
-        // ignore
       }
+
+      if (data && Array.isArray(data.routines) && data.routines.length > 0) {
+        const routines: CustomRoutine[] = data.routines;
+        const updatedAt: number = data.updatedAt || Date.now();
+        const totalExercises = routines.reduce((sum, r) => sum + (r.items?.length || 0), 0);
+
+        // Save downloaded routines with updateTimestamp = false so local timestamp does NOT exceed cloud timestamp
+        StorageService.saveRoutines(routines, false);
+        StorageService.setLastLocalEditTime(updatedAt);
+        localStorage.setItem(LAST_SYNC_TS_STORAGE, String(updatedAt));
+
+        return { routines, updatedAt, totalExercises };
+      }
+    } catch (err) {
+      console.error('fetchLatestFromCloud error:', err);
     }
     return null;
   }
@@ -236,16 +242,19 @@ export class CloudSyncService {
    */
   public static async uploadAllRoutines(
     syncKey: string,
-    routines: CustomRoutine[],
+    routines?: CustomRoutine[],
     customTimestamp?: number
   ): Promise<boolean> {
     try {
       const syncDocRef = doc(db, 'sync_routines', syncKey);
+      const routinesToUpload = routines && routines.length > 0 ? routines : StorageService.getRoutines();
       const now = customTimestamp || Date.now();
+      const totalExercises = routinesToUpload.reduce((sum, r) => sum + (r.items?.length || 0), 0);
       const payload = cleanForFirestore({
         syncKey,
-        routines,
-        itemCount: routines.length,
+        routines: routinesToUpload,
+        itemCount: totalExercises,
+        routineCount: routinesToUpload.length,
         updatedAt: now,
       });
       await setDoc(syncDocRef, payload, { merge: false });

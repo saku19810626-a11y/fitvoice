@@ -47,21 +47,14 @@ export default function App() {
     setVoiceSettings(StorageService.getVoiceSettings());
 
     // If opened on smartphone via QR code / link with ?syncKey in URL,
-    // this is a receiver device: fetch latest from server only if cloud is genuinely newer
+    // this is a receiver device: fetch latest from server and update local cache
     const isReceiver = typeof window !== 'undefined' && window.location.search.includes('syncKey');
     if (isReceiver) {
-      CloudSyncService.fetchLatestFromCloud(syncKey).then((latest) => {
-        if (latest && latest.length > 0) {
-          const localLastEdit = StorageService.getLastLocalEditTime();
-          const cloudUpdatedAt = parseInt(localStorage.getItem('fitvoice_last_sync_ts_v1') || '0', 10);
-          if (cloudUpdatedAt > localLastEdit || localLastEdit === 0) {
-            setRoutines(latest);
-            StorageService.saveRoutines(latest, false);
-          } else {
-            // Local is newer: preserve local routines and update cloud
-            const currentLocal = StorageService.getRoutines();
-            CloudSyncService.uploadAllRoutines(syncKey, currentLocal, localLastEdit);
-          }
+      CloudSyncService.fetchLatestFromCloud(syncKey).then((result) => {
+        if (result && result.routines.length > 0) {
+          setRoutines(result.routines);
+          StorageService.saveRoutines(result.routines, false);
+          StorageService.setLastLocalEditTime(result.updatedAt);
         }
       });
     }
@@ -196,7 +189,7 @@ export default function App() {
     await CloudSyncService.uploadAllRoutines(syncKey, updated, now);
 
     // Display confirmation toast
-    setToastMessage(`「${saved.name}」を保存しました！`);
+    setToastMessage(`「${saved.name}」を保存・クラウドに自動反映しました！（追加操作は不要です）`);
     setTimeout(() => setToastMessage(null), 3500);
   };
 
@@ -327,11 +320,19 @@ export default function App() {
             onMoveRoutine={handleMoveRoutine}
             voiceSettings={voiceSettings}
             onUpdateRoutineVoice={handleUpdateRoutineVoice}
-            onSyncLatestDefaults={() => {
-              const latest = StorageService.forceResetToLatestCodebaseDefaults();
+            onSyncLatestDefaults={async (forceReset = false) => {
+              const latest = forceReset
+                ? StorageService.forceResetToLatestCodebaseDefaults()
+                : StorageService.smartSyncWithCodebaseDefaults();
+              const now = Date.now();
               setRoutines(latest);
-              CloudSyncService.uploadAllRoutines(syncKey, latest);
-              setToastMessage('最新のトレーニング種目内容に同期しました！');
+              await CloudSyncService.uploadAllRoutines(syncKey, latest, now);
+              const totalExercises = latest.reduce((sum, r) => sum + (r.items?.length || 0), 0);
+              setToastMessage(
+                forceReset
+                  ? `規定メニューを初期値にリセットしました（全${latest.length}メニュー / 計${totalExercises}種目）`
+                  : `規定種目（全${latest.length}メニュー / 計${totalExercises}種目）を同期しました（変更した内容は保持されています）`
+              );
               setTimeout(() => setToastMessage(null), 3500);
             }}
           />
@@ -358,7 +359,7 @@ export default function App() {
             routines={routines}
             onRoutinesSynced={(synced) => {
               setRoutines(synced);
-              StorageService.saveRoutines(synced);
+              StorageService.saveRoutines(synced, false);
             }}
           />
         )}
@@ -380,7 +381,7 @@ export default function App() {
         routines={routines}
         onRoutinesSynced={(synced) => {
           setRoutines(synced);
-          StorageService.saveRoutines(synced);
+          StorageService.saveRoutines(synced, false);
         }}
       />
 

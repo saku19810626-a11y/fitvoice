@@ -87,14 +87,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const handleLoadCodebaseDefaults = async () => {
     try {
-      const latest = StorageService.forceResetToLatestCodebaseDefaults();
+      const latest = StorageService.smartSyncWithCodebaseDefaults();
       const now = Date.now();
       StorageService.setLastLocalEditTime(now);
       if (onRoutinesSynced) {
         onRoutinesSynced(latest);
       }
       await CloudSyncService.uploadAllRoutines(syncKey, latest, now);
-      setInstantSyncMsg('最新コードの規定メニュー（動的7種目・体幹5種目・静的8種目の全20種目）を端末に反映しました！');
+      setInstantSyncMsg('最新コードの規定メニュー（全20種目）を同期しました（変更した内容は保持されています）！');
       setTimeout(() => setInstantSyncMsg(null), 4000);
       audioEngine.playCompleteChime(settings.soundVolume);
     } catch (e) {
@@ -1252,12 +1252,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <h3 className="text-sm font-bold text-white">スマホ・クラウド自動同期</h3>
                 <span className="text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  同期中
+                  同期接続中
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
-                同期コード: <span className="font-mono text-white font-bold">{syncKey || 'fit-sync'}</span>
-                <span className="ml-1.5 text-slate-500">({routines.length}件のメニュー)</span>
+              <p className="text-[11px] text-slate-300">
+                同期コード: <span className="font-mono text-emerald-300 font-bold bg-slate-950 px-2 py-0.5 rounded border border-slate-800">{syncKey || 'fit-main'}</span>
+                <span className="ml-2 text-slate-400">({routines.length}メニュー / 全{routines.reduce((sum, r) => sum + (r.items?.length || 0), 0)}種目)</span>
               </p>
             </div>
           </div>
@@ -1267,10 +1267,25 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               onClick={onOpenSharePhone}
               className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-md transition-all active:scale-95 flex items-center gap-1.5 shrink-0"
             >
-              <span>QRコード連携</span>
+              <span>QR連携 / コード</span>
             </button>
           )}
         </div>
+
+        {syncKey !== 'fit-main' && onUpdateSyncKey && (
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div className="text-[11px] text-amber-300">
+              現在カスタム同期コードを使用中です。PCとスマホでデータを共有するには同じコードが必要です。
+            </div>
+            <button
+              type="button"
+              onClick={() => onUpdateSyncKey('fit-main')}
+              className="shrink-0 px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] rounded-lg shadow transition-colors"
+            >
+              標準「fit-main」に統一
+            </button>
+          </div>
+        )}
 
         {/* Action buttons for manual force sync */}
         <div className="grid grid-cols-2 gap-2 pt-0.5">
@@ -1280,10 +1295,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               setIsSyncingUpload(true);
               setSyncFeedback(null);
               try {
-                const ok = await CloudSyncService.uploadAllRoutines(syncKey, routines);
+                const current = StorageService.getRoutines();
+                const now = Date.now();
+                const ok = await CloudSyncService.uploadAllRoutines(syncKey, current, now);
                 if (ok) {
-                  setSyncFeedback(`PCの最新メニュー ${routines.length}件をクラウドへ送信しました！`);
-                  setTimeout(() => setSyncFeedback(null), 3500);
+                  const count = current.reduce((sum, r) => sum + (r.items?.length || 0), 0);
+                  setSyncFeedback(`クラウドへ送信完了！（全${current.length}メニュー / 計${count}種目を保護保存）`);
+                  audioEngine.playCompleteChime(settings.soundVolume);
+                  setTimeout(() => setSyncFeedback(null), 4000);
                 }
               } finally {
                 setIsSyncingUpload(false);
@@ -1302,16 +1321,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               setIsSyncingDownload(true);
               setSyncFeedback(null);
               try {
-                const latest = await CloudSyncService.fetchLatestFromCloud(syncKey);
-                if (latest && latest.length > 0) {
+                const result = await CloudSyncService.fetchLatestFromCloud(syncKey);
+                if (result && result.routines.length > 0) {
                   if (onRoutinesSynced) {
-                    onRoutinesSynced(latest);
+                    onRoutinesSynced(result.routines);
                   }
-                  setSyncFeedback(`クラウドから最新 ${latest.length}件を受信しました！`);
+                  setSyncFeedback(`クラウドから最新データを受信完了！（全${result.routines.length}メニュー / 計${result.totalExercises}種目）`);
+                  audioEngine.playCompleteChime(settings.soundVolume);
                 } else {
-                  setSyncFeedback('クラウドに保存されたメニューがありません。');
+                  setSyncFeedback(`クラウド（キー: ${syncKey}）に保存されたデータがありません。`);
                 }
-                setTimeout(() => setSyncFeedback(null), 3500);
+                setTimeout(() => setSyncFeedback(null), 4000);
               } finally {
                 setIsSyncingDownload(false);
               }
@@ -1325,13 +1345,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
 
         {syncFeedback && (
-          <div className="text-[11px] text-center font-medium text-emerald-300 bg-emerald-500/15 py-1.5 px-2 rounded-lg border border-emerald-500/20">
+          <div className="text-[11px] text-center font-bold text-emerald-300 bg-emerald-500/15 py-2 px-3 rounded-xl border border-emerald-500/30 animate-in fade-in">
             {syncFeedback}
           </div>
         )}
 
         <div className="text-[11px] text-slate-400 bg-slate-950/50 p-2.5 rounded-xl border border-slate-800">
-          PCで追加・修正したメニューは、このコードで繋がったスマホのアプリ起動時や操作時に自動的にリアルタイム反映されます。
+          「最新種目(20種)を取り込む」→「クラウドへ送信」したデータは、スマホ側で「最新データを受信」を押すことで古いデータに戻ることなく確実に全20種目が反映されます。
         </div>
       </div>
 
@@ -1342,7 +1362,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-white">アプリバージョン</span>
               <span className="text-[10px] bg-emerald-500/20 text-emerald-400 font-mono font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
-                v3.4.0 (種目詳細・セット数即時同期版)
+                v3.4.5 (最新20種目クラウド同期整合保証版)
               </span>
             </div>
             <p className="text-[11px] text-slate-300 leading-relaxed pt-1">
@@ -1386,7 +1406,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-lg shadow-emerald-500/25 cursor-pointer"
         >
           <Sparkles className="w-4 h-4 text-slate-950" />
-          <span>⚡ 最新コードの規定メニュー（全3メニュー・20種目）を強制再反映</span>
+          <span>⚡ 最新コードの規定メニュー（全3メニュー・20種目）を同期（編集内容は保持）</span>
         </button>
 
         {/* Action 2: Full App Code Update (SW, Cache, Hard Reload) */}

@@ -110,12 +110,12 @@ export const SharePhoneModal: React.FC<SharePhoneModalProps> = ({
     setIsDownloading(true);
     setDownloadMsg(null);
     try {
-      const latest = await CloudSyncService.fetchLatestFromCloud(syncKey);
-      if (latest && latest.length > 0) {
+      const result = await CloudSyncService.fetchLatestFromCloud(syncKey);
+      if (result && result.routines.length > 0) {
         if (onRoutinesSynced) {
-          onRoutinesSynced(latest);
+          onRoutinesSynced(result.routines);
         }
-        setDownloadMsg(`クラウドから最新${latest.length}件のメニューを取得しました！`);
+        setDownloadMsg(`クラウドから最新 ${result.routines.length}メニュー（全${result.totalExercises}種目）を受信しました！`);
       } else {
         setDownloadMsg('クラウドに保存されたメニューがまだありません。');
       }
@@ -407,7 +407,7 @@ export const SharePhoneModal: React.FC<SharePhoneModalProps> = ({
                       type="text"
                       value={inputKey}
                       onChange={(e) => setInputKey(e.target.value)}
-                      placeholder="例: fit-myphone"
+                      placeholder="例: fit-main"
                       className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
                     />
                     <button
@@ -417,6 +417,19 @@ export const SharePhoneModal: React.FC<SharePhoneModalProps> = ({
                       適用
                     </button>
                   </div>
+                  {syncKey !== 'fit-main' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInputKey('fit-main');
+                        if (onUpdateSyncKey) onUpdateSyncKey('fit-main');
+                        setIsEditingKey(false);
+                      }}
+                      className="w-full text-[11px] text-emerald-400 hover:text-emerald-300 font-bold bg-emerald-500/10 hover:bg-emerald-500/20 py-1.5 rounded-lg border border-emerald-500/30 transition-colors"
+                    >
+                      標準コード「fit-main」にワンタップで揃える
+                    </button>
+                  )}
                 </form>
               )}
 

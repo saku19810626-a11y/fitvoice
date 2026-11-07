@@ -32,7 +32,7 @@ interface RoutineListProps {
   onMoveRoutine: (index: number, direction: 'up' | 'down') => void;
   voiceSettings: VoiceSettings;
   onUpdateRoutineVoice?: (routineId: string, voice: RoutineVoiceOverride) => void;
-  onSyncLatestDefaults?: () => void;
+  onSyncLatestDefaults?: (forceReset?: boolean) => void;
 }
 
 export const RoutineList: React.FC<RoutineListProps> = ({
@@ -107,7 +107,7 @@ export const RoutineList: React.FC<RoutineListProps> = ({
           </div>
           <button
             type="button"
-            onClick={onSyncLatestDefaults}
+            onClick={() => onSyncLatestDefaults()}
             className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl shadow-md active:scale-98 transition-transform flex items-center justify-center gap-1.5"
           >
             <Sparkles className="w-4 h-4 text-slate-950" />
@@ -125,11 +125,11 @@ export const RoutineList: React.FC<RoutineListProps> = ({
               <button
                 type="button"
                 onClick={() => setShowSyncConfirm(true)}
-                className="text-[11px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 px-2.5 py-1 rounded-lg border border-emerald-500/40 flex items-center gap-1.5 active:scale-95 transition-transform font-bold shadow-sm"
-                title="最新コードの規定メニュー（全20種目）を取り込む"
+                className="text-[11px] bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-emerald-300 px-2.5 py-1 rounded-lg border border-slate-700 hover:border-emerald-500/40 flex items-center gap-1.5 active:scale-95 transition-transform font-bold shadow-sm"
+                title="コード規定の20種目と同期（変更したセット数などは保持されます）"
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span>最新種目(20種)を取り込む</span>
+                <span>規定種目(20種)を同期</span>
               </button>
             )}
             <span className="text-xs text-slate-400">↑↓並び替え</span>
@@ -469,27 +469,37 @@ export const RoutineList: React.FC<RoutineListProps> = ({
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">最新規定メニューの取り込み</h3>
+                <h3 className="text-sm font-bold text-white">規定メニューの同期・確認</h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  全3メニュー・20種目を反映しますか？
+                  全3メニュー・20種目の状態確認
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80 leading-relaxed">
-              最新コードの規定メニュー（動的7種目・体幹5種目・静的8種目）を端末とクラウドに反映します。
-              <span className="block mt-1 text-amber-400/90 text-[11px]">
-                ※ご自身で変更したセット数などの内容は初期規定値に再設定されます。
-              </span>
-            </p>
+            <div className="text-xs text-slate-300 bg-slate-950/70 p-3.5 rounded-xl border border-slate-800 space-y-2 leading-relaxed">
+              <div className="font-bold text-emerald-400 text-[11px]">
+                ✓ 種目を変更した内容は「保存」時に自動で端末とクラウドに反映されています。
+              </div>
+              <p className="text-[11px] text-slate-400">
+                種目内容を変更した後にこのボタンを押す必要はありません（スマホ側で開くか「最新データを受信」を押すだけで反映されます）。
+              </p>
+              <div className="pt-1 text-[11px] text-slate-300 border-t border-slate-800/80">
+                最新コードの規定種目を同期しますか？
+              </div>
+            </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="space-y-2 pt-1">
               <button
                 type="button"
-                onClick={() => setShowSyncConfirm(false)}
-                className="h-11 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold text-xs flex items-center justify-center transition-colors"
+                onClick={() => {
+                  setShowSyncConfirm(false);
+                  if (onSyncLatestDefaults) {
+                    onSyncLatestDefaults(false); // SMART SYNC: preserves user changes!
+                  }
+                }}
+                className="w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all"
               >
-                キャンセル
+                <span>変更内容を保持して規定種目を同期（推奨）</span>
               </button>
 
               <button
@@ -497,12 +507,20 @@ export const RoutineList: React.FC<RoutineListProps> = ({
                 onClick={() => {
                   setShowSyncConfirm(false);
                   if (onSyncLatestDefaults) {
-                    onSyncLatestDefaults();
+                    onSyncLatestDefaults(true); // FORCE RESET
                   }
                 }}
-                className="h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center shadow-lg shadow-emerald-500/20 transition-transform active:scale-95"
+                className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-rose-950/40 text-slate-400 hover:text-rose-300 border border-slate-700 hover:border-rose-500/30 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
               >
-                規定値を取り込む
+                <span>初期値に完全リセット（編集内容を破棄）</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSyncConfirm(false)}
+                className="w-full py-1 text-slate-500 hover:text-slate-300 text-[11px] transition-colors"
+              >
+                キャンセル（閉じる）
               </button>
             </div>
           </div>
