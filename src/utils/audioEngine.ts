@@ -467,6 +467,8 @@ class AudioEngine {
   private currentBgmMode: BgmMode = 'off';
   private bgmVolume = 0.25;
   private bgmTimerId: number | null = null;
+  private bgmClockTimer: number | null = null;
+  private bgmStepIndex = 0;
   private bgmActiveNodes: Array<AudioNode | { stop: () => void }> = [];
   private isBackgroundSessionActive = false;
   private constantVolumeMode = true; // FITVOICE起動中はどんな時も音量を100%完全一定に維持（ダッキング防止）
@@ -510,14 +512,12 @@ class AudioEngine {
         // hardware AGC renegotiation and volume ducking/pumping on mobile devices are completely eliminated.
         const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
         const channelData = buffer.getChannelData(0);
-        for (let i = 0; i < channelData.length; i++) {
-          channelData[i] = (Math.random() * 2 - 1) * 0.00003;
-        }
+        channelData.fill(0.0);
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         source.loop = true;
         const carrierGain = ctx.createGain();
-        carrierGain.gain.setValueAtTime(1.0, ctx.currentTime);
+        carrierGain.gain.setValueAtTime(0.00001, ctx.currentTime);
         source.connect(carrierGain);
         carrierGain.connect(ctx.destination);
         source.start();
@@ -743,15 +743,37 @@ class AudioEngine {
 
   // --- Web Audio Voice Clip Playback (Zero-Ducking of Spotify/Apple Music) ---
   private voiceClipBuffers: Map<string, AudioBuffer> = new Map();
+  private activeVoiceClipSources: Set<AudioBufferSourceNode> = new Set();
 
   /**
    * Returns true if current settings use Web Audio Voice Guidance.
    * Both 'webaudio_voice' and constant volume mode (with ducking disabled) route via this zero-ducking voice engine.
    */
   public isWebAudioVoiceMode(settings?: VoiceSettings): boolean {
-    if (!settings) return false;
-    // Only return true when explicitly set to 'webaudio_voice'
-    return settings.guidanceAudioMode === 'webaudio_voice';
+    if (!settings || settings.enabled === false) return false;
+    if (settings.guidanceAudioMode === 'chime_only') return false;
+    // Explicit 'webaudio_voice' mode
+    if (settings.guidanceAudioMode === 'webaudio_voice') return true;
+    // When constant volume / zero-ducking is active or ducking disabled, use Web Audio voice clips to prevent OS music ducking
+    if (settings.bgmConstantVolume !== false || settings.musicDuckingEnabled === false || this.constantVolumeMode) {
+      if (settings.guidanceAudioMode !== 'tts_speech') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Immediately stops and disconnects all currently playing Web Audio voice clips.
+   */
+  public stopAllVoiceClips() {
+    this.activeVoiceClipSources.forEach((source) => {
+      try {
+        source.stop();
+        source.disconnect();
+      } catch {}
+    });
+    this.activeVoiceClipSources.clear();
   }
 
   /**
@@ -761,6 +783,7 @@ class AudioEngine {
    */
   public async playVoiceClip(clipId: string, volume = 1.0, settings?: VoiceSettings): Promise<boolean> {
     if (typeof window === 'undefined') return false;
+    if (settings && settings.enabled === false) return false;
     try {
       this.ensureAmbientCarrier();
       const ctx = this.getAudioContext();
@@ -800,15 +823,20 @@ class AudioEngine {
         gainNode.connect(ctx.destination);
       }
 
+      this.activeVoiceClipSources.add(source);
+
       // Smooth BGM ducking during voice guidance playback:
-      // Reduces BGM to 28% (never completely stopped) so music and speech coexist harmoniously
+      // STRICTLY disabled when constant volume mode is active or ducking is disabled!
       const duckRatio = settings?.duckingAmount ?? 0.28;
-      const duckEnabled = settings ? (settings.musicDuckingEnabled !== false) : true;
+      const duckEnabled =
+        !this.constantVolumeMode &&
+        (settings ? settings.bgmConstantVolume === false && settings.musicDuckingEnabled === true : false);
       if (duckEnabled) {
         this.duckBgm(true, duckRatio);
       }
 
       source.onended = () => {
+        this.activeVoiceClipSources.delete(source);
         if (duckEnabled) {
           this.duckBgm(false, duckRatio, 150);
         }
@@ -822,6 +850,7 @@ class AudioEngine {
   }
 
   public playCountdownVoice(count: number, settings: VoiceSettings) {
+    if (!settings || settings.enabled === false) return;
     const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
     const clipKey = isEn ? `en_count_${count}` : `count_${count}`;
     const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
@@ -829,6 +858,7 @@ class AudioEngine {
   }
 
   public playStartVoice(settings: VoiceSettings) {
+    if (!settings || settings.enabled === false) return;
     const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
     const clipKey = isEn ? 'en_start' : 'start';
     const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
@@ -836,6 +866,7 @@ class AudioEngine {
   }
 
   public playHalfwayVoice(settings: VoiceSettings) {
+    if (!settings || settings.enabled === false) return;
     const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
     const clipKey = isEn ? 'en_halfway' : 'halfway';
     const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
@@ -843,6 +874,7 @@ class AudioEngine {
   }
 
   public playTenSecondsVoice(settings: VoiceSettings) {
+    if (!settings || settings.enabled === false) return;
     const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
     const clipKey = isEn ? 'en_ten_sec' : 'ten_sec';
     const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
@@ -850,6 +882,7 @@ class AudioEngine {
   }
 
   public playSideSwitchVoice(isFrontBack = false, settings: VoiceSettings) {
+    if (!settings || settings.enabled === false) return;
     const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
     const clipKey = isEn ? 'en_switch' : isFrontBack ? 'switch_fb' : 'switch';
     const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
@@ -857,6 +890,7 @@ class AudioEngine {
   }
 
   public playRestVoice(settings: VoiceSettings) {
+    if (!settings || settings.enabled === false) return;
     const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
     const clipKey = isEn ? 'en_rest' : 'rest';
     const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
@@ -864,6 +898,7 @@ class AudioEngine {
   }
 
   public playFinishVoice(settings: VoiceSettings) {
+    if (!settings || settings.enabled === false) return;
     const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
     const clipKey = isEn ? 'en_finish' : 'finish';
     const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
@@ -871,6 +906,7 @@ class AudioEngine {
   }
 
   public playReadyVoice(settings: VoiceSettings) {
+    if (!settings || settings.enabled === false) return;
     const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
     const clipKey = isEn ? 'en_ready' : 'ready';
     const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
@@ -878,6 +914,7 @@ class AudioEngine {
   }
 
   public playRepVoice(repNumber: number, targetReps: number | undefined, settings: VoiceSettings) {
+    if (!settings || settings.enabled === false) return;
     const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
     const remaining = targetReps && targetReps > 3 ? targetReps - repNumber : 999;
     const allowRemaining = settings.announceRemainingReps !== false;
@@ -1098,6 +1135,7 @@ class AudioEngine {
   }
 
   public stopSpeaking() {
+    this.stopAllVoiceClips();
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
@@ -1290,12 +1328,51 @@ class AudioEngine {
         return;
       }
 
-      // Isolated rest cue
-      if (clean === '休憩' || clean === 'レスト' || clean === '息を整えて') {
+      // Isolated rest cue or next set rest announcement
+      if (
+        clean === '休憩' ||
+        clean === 'レスト' ||
+        clean === '息を整えて' ||
+        (clean.includes('セット') && (clean.includes('休憩') || clean.includes('準備') || clean.includes('インターバル') || clean.includes('次は')))
+      ) {
         this.playRestVoice(settings);
         if (onEndCallback) onEndCallback();
         return;
       }
+
+      // Next set start cue
+      if (clean.includes('スタート') || clean.includes('はじめ') || clean.includes('開始')) {
+        this.playStartVoice(settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+
+      // Pause cue
+      if (clean === '一時停止') {
+        this.playTone(440, 100, 'triangle', (settings.soundVolume ?? 0.8) * 0.4);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+
+      // Ready / prep / exercise transition cues (e.g. "次はスイングアームロール、10回、構えて", "第1セット", etc.)
+      if (
+        clean.includes('構え') ||
+        clean.includes('準備') ||
+        clean.includes('ポジション') ||
+        clean.includes('次は') ||
+        clean.includes('セット') ||
+        clean.includes('Ready') ||
+        clean.includes('ready')
+      ) {
+        this.playReadyVoice(settings);
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+
+      // Fallback for any other announcement in ducking-prevention Web Audio voice mode:
+      // STRICTLY prevent window.speechSynthesis from executing so device TTS robot voice NEVER mixes!
+      if (onEndCallback) onEndCallback();
+      return;
     }
 
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -1399,7 +1476,9 @@ class AudioEngine {
       this.activeUtterances.add(utterance);
 
       const duckRatio = settings.duckingAmount ?? 0.28;
-      const duckEnabled = settings.musicDuckingEnabled !== false;
+      const duckEnabled =
+        !this.constantVolumeMode &&
+        (settings ? settings.bgmConstantVolume === false && settings.musicDuckingEnabled === true : false);
 
       const cleanup = () => {
         this.activeUtterances.delete(utterance);
@@ -1727,15 +1806,37 @@ class AudioEngine {
       // Ensure constant volume mode state is immediately enforced
       duckGain.gain.setValueAtTime(1.0, ctx.currentTime);
 
-      if (mode === 'ambient') {
-        this.initAmbientBgm(ctx, duckGain);
-      } else if (mode === 'lofi') {
-        this.initLofiBgm(ctx, duckGain);
-      } else if (mode === 'rhythmic') {
-        this.initRhythmicBgm(ctx, duckGain);
-      } else if (mode === 'electronic') {
-        this.initElectronicBgm(ctx, duckGain);
+      // Sequencer step timing (8th-note steps):
+      // rhythmic: 120 BPM -> quarter = 0.5s, 8th = 0.25s
+      // electronic: 128 BPM -> quarter = 0.46875s, 8th = 0.234375s
+      // lofi: 78 BPM -> quarter = 0.7692s, 8th = 0.3846s
+      // ambient: 60 BPM -> 1 step = 1.0s
+      const stepDuration =
+        mode === 'electronic' ? 60 / 128 / 2 :
+        mode === 'lofi' ? 60 / 78 / 2 :
+        mode === 'ambient' ? 1.0 :
+        60 / 120 / 2; // rhythmic: 0.25s
+
+      this.bgmStepIndex = 0;
+      let nextNoteTime = ctx.currentTime + 0.05;
+      const scheduleAheadTime = 0.25;
+
+      // Immediately schedule initial beats
+      while (nextNoteTime < ctx.currentTime + scheduleAheadTime) {
+        this.scheduleBgmStep(ctx, duckGain, nextNoteTime, mode, this.bgmStepIndex);
+        nextNoteTime += stepDuration;
+        this.bgmStepIndex = (this.bgmStepIndex + 1) % 32;
       }
+
+      // Precision lookahead sequencer clock (checks every 60ms)
+      this.bgmClockTimer = window.setInterval(() => {
+        if (this.currentBgmMode === 'off' || !this.duckGainNode) return;
+        while (nextNoteTime < ctx.currentTime + scheduleAheadTime) {
+          this.scheduleBgmStep(ctx, this.duckGainNode, nextNoteTime, mode, this.bgmStepIndex);
+          nextNoteTime += stepDuration;
+          this.bgmStepIndex = (this.bgmStepIndex + 1) % 32;
+        }
+      }, 60);
     } catch {
       // AudioContext unavailable
     }
@@ -1743,26 +1844,32 @@ class AudioEngine {
 
   public stopBgm() {
     // If BGM is already off and no nodes are running, do nothing to avoid any audio focus disruption
-    if (this.currentBgmMode === 'off' && this.bgmActiveNodes.length === 0 && !this.bgmGainNode) {
+    if (this.currentBgmMode === 'off' && this.bgmActiveNodes.length === 0 && !this.bgmGainNode && this.bgmClockTimer === null) {
       return;
     }
 
-    const hadActiveNodes = this.bgmActiveNodes.length > 0;
+    const hadActiveNodes = this.bgmActiveNodes.length > 0 || this.bgmClockTimer !== null;
     this.currentBgmMode = 'off';
+
+    if (this.bgmClockTimer !== null) {
+      window.clearInterval(this.bgmClockTimer);
+      this.bgmClockTimer = null;
+    }
+    this.bgmStepIndex = 0;
 
     if (this.bgmTimerId !== null) {
       window.clearInterval(this.bgmTimerId);
       this.bgmTimerId = null;
     }
 
-    // Stop and disconnect all active BGM oscillator/gain nodes
+    // Stop and disconnect all active BGM nodes immediately
     this.bgmActiveNodes.forEach((node) => {
       try {
-        if ('stop' in node && typeof node.stop === 'function') {
-          node.stop();
+        if ('stop' in node && typeof (node as any).stop === 'function') {
+          (node as any).stop();
         }
-        if ('disconnect' in node && typeof node.disconnect === 'function') {
-          node.disconnect();
+        if ('disconnect' in node && typeof (node as any).disconnect === 'function') {
+          (node as any).disconnect();
         }
       } catch {}
     });
@@ -1785,8 +1892,7 @@ class AudioEngine {
     this.isBackgroundSessionActive = false;
 
     // CRITICAL: NEVER set navigator.mediaSession.playbackState = 'none'!
-    // On iOS Safari and Android Chrome, setting playbackState = 'none' or modifying action handlers
-    // commands the system media manager to pause active background music (pausing Spotify).
+    // On iOS Safari and Android Chrome, setting playbackState = 'none' commands the system media manager to pause Spotify.
     // By not touching mediaSession when BGM is off, Spotify/Apple Music maintains uninterrupted playback.
     if (hadActiveNodes && typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
       try {
@@ -1797,167 +1903,232 @@ class AudioEngine {
     this.configureAudioSession();
   }
 
-  // --- 1. Ambient Binaural Flow (Continuous Sacred 432Hz Fifths) ---
-  private initAmbientBgm(ctx: AudioContext, destination: GainNode) {
-    const freqs = [108, 162, 216, 324];
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(450, ctx.currentTime);
-
-    freqs.forEach((f, i) => {
+  // --- Musical BGM Synthesizer Instruments ---
+  private playBgmKick(ctx: AudioContext, destination: GainNode, time: number, strength = 1.0) {
+    try {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = i % 2 === 0 ? 'sine' : 'triangle';
-      // Harmonic fifths with zero phase beat to guarantee 100% constant steady volume
-      osc.frequency.setValueAtTime(f, ctx.currentTime);
-
-      const vol = 0.22 / freqs.length;
-      gain.gain.setValueAtTime(vol, ctx.currentTime);
-
-      osc.connect(gain);
-      gain.connect(filter);
-      osc.start();
-      this.bgmActiveNodes.push(osc, gain);
-    });
-
-    filter.connect(destination);
-    this.bgmActiveNodes.push(filter);
-  }
-
-  // --- 2. Lo-Fi Chill Beats & Chords (Continuous Tape Warmth + Steady Groove) ---
-  private initLofiBgm(ctx: AudioContext, destination: GainNode) {
-    const now = ctx.currentTime;
-
-    // 1. Continuous warm chord pad (Am7 / Cmaj7 harmonics) - 100% constant harmonic bed
-    const chordNotes = [130.81, 164.81, 196.0, 246.94, 329.63]; // C3, E3, G3, B3, E4
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    // Fixed warmth frequency without LFO sweep to prevent any volume or tone pumping
-    filter.frequency.setValueAtTime(650, now);
-
-    chordNotes.forEach((freq) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-
-      // Constant steady pad level that never drops or pulses
-      gain.gain.setValueAtTime(0.045 / chordNotes.length, now);
-
-      osc.connect(gain);
-      gain.connect(filter);
-      osc.start(now);
-    });
-
-    // 2. Continuous Sub-bass body
-    const bassOsc = ctx.createOscillator();
-    const bassGain = ctx.createGain();
-    bassOsc.type = 'sine';
-    bassOsc.frequency.setValueAtTime(65.41, now); // C2
-    bassGain.gain.setValueAtTime(0.065, now);
-    bassOsc.connect(bassGain);
-    bassGain.connect(destination);
-    bassOsc.start(now);
-    this.bgmActiveNodes.push(bassOsc, bassGain);
-
-    // 3. Steady, 100% constant-volume output (zero volume fluctuation)
-    const rhythmGain = ctx.createGain();
-    rhythmGain.gain.setValueAtTime(1.0, now);
-    filter.connect(rhythmGain);
-    rhythmGain.connect(destination);
-    this.bgmActiveNodes.push(filter, rhythmGain);
-  }
-
-  // --- 3. Rhythmic Workout Pulse (Continuous 120 BPM Workout Groove) ---
-  private initRhythmicBgm(ctx: AudioContext, destination: GainNode) {
-    const now = ctx.currentTime;
-
-    // 1. Warm Driving Bassline (110Hz A2) - triangle wave with lowpass filter for zero phase beating
-    const bassFilter = ctx.createBiquadFilter();
-    bassFilter.type = 'lowpass';
-    bassFilter.frequency.setValueAtTime(280, now);
-
-    const bassOsc = ctx.createOscillator();
-    const bassGain = ctx.createGain();
-
-    bassOsc.type = 'triangle';
-    bassOsc.frequency.setValueAtTime(110, now);
-    bassGain.gain.setValueAtTime(0.08, now);
-
-    bassOsc.connect(bassFilter);
-    bassFilter.connect(bassGain);
-    bassOsc.start(now);
-    this.bgmActiveNodes.push(bassOsc, bassFilter, bassGain);
-
-    // 2. Steady Melodic Workout Chord Bed (A minor workout mood: 220Hz, 330Hz)
-    const chordFilter = ctx.createBiquadFilter();
-    chordFilter.type = 'lowpass';
-    chordFilter.frequency.setValueAtTime(480, now);
-
-    [220.0, 329.63].forEach((freq) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.03, now);
-      osc.connect(g);
-      g.connect(chordFilter);
-      osc.start(now);
-      this.bgmActiveNodes.push(osc, g);
-    });
+      osc.frequency.setValueAtTime(145, time);
+      osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
 
-    // 3. Steady, 100% constant-volume output (strictly flat output)
-    const pulseGain = ctx.createGain();
-    pulseGain.gain.setValueAtTime(1.0, now);
-    bassGain.connect(pulseGain);
-    chordFilter.connect(pulseGain);
-    pulseGain.connect(destination);
-    this.bgmActiveNodes.push(chordFilter, pulseGain);
+      const peak = Math.max(0.01, 0.55 * strength);
+      gain.gain.setValueAtTime(peak, time);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.18);
+
+      osc.connect(gain);
+      gain.connect(destination);
+      osc.start(time);
+      osc.stop(time + 0.20);
+    } catch {}
   }
 
-  // --- 4. Electronic Driving Synthwave (Continuous 128 BPM Synthwave) ---
-  private initElectronicBgm(ctx: AudioContext, destination: GainNode) {
-    const now = ctx.currentTime;
+  private playBgmHiHat(ctx: AudioContext, destination: GainNode, time: number, open = false) {
+    try {
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(6500, time);
 
-    // 1. Driving Synth Bass (100% constant volume, no resonance sweep)
-    const synthFilter = ctx.createBiquadFilter();
-    synthFilter.type = 'lowpass';
-    synthFilter.frequency.setValueAtTime(500, now);
-    synthFilter.Q.setValueAtTime(1.0, now);
+      osc1.type = 'square';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(5873, time);
+      osc2.frequency.setValueAtTime(8420, time);
 
-    const bassOsc = ctx.createOscillator();
-    bassOsc.type = 'sawtooth';
-    bassOsc.frequency.setValueAtTime(65.41, now); // C2
+      const dur = open ? 0.09 : 0.035;
+      gain.gain.setValueAtTime(0.12, time);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
 
-    const synthGain = ctx.createGain();
-    synthGain.gain.setValueAtTime(0.065, now);
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(destination);
 
-    bassOsc.connect(synthFilter);
-    synthFilter.connect(synthGain);
-    bassOsc.start(now);
-    this.bgmActiveNodes.push(bassOsc, synthFilter, synthGain);
+      osc1.start(time);
+      osc2.start(time);
+      osc1.stop(time + dur + 0.01);
+      osc2.stop(time + dur + 0.01);
+    } catch {}
+  }
 
-    // 2. Euphoric EDM Pad Chords (C4, G4, C5)
-    const padGain = ctx.createGain();
-    padGain.gain.setValueAtTime(0.04, now);
+  private playBgmSnare(ctx: AudioContext, destination: GainNode, time: number) {
+    try {
+      // Body tone
+      const toneOsc = ctx.createOscillator();
+      const toneGain = ctx.createGain();
+      toneOsc.type = 'triangle';
+      toneOsc.frequency.setValueAtTime(180, time);
+      toneOsc.frequency.exponentialRampToValueAtTime(80, time + 0.08);
+      toneGain.gain.setValueAtTime(0.35, time);
+      toneGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.12);
+      toneOsc.connect(toneGain);
+      toneGain.connect(destination);
+      toneOsc.start(time);
+      toneOsc.stop(time + 0.14);
 
-    [261.63, 392.0, 523.25].forEach((freq) => {
-      const padOsc = ctx.createOscillator();
-      padOsc.type = 'triangle';
-      padOsc.frequency.setValueAtTime(freq, now);
-      padOsc.connect(padGain);
-      padOsc.start(now);
-      this.bgmActiveNodes.push(padOsc);
-    });
+      // Snap crackle
+      const snapOsc = ctx.createOscillator();
+      const snapFilter = ctx.createBiquadFilter();
+      const snapGain = ctx.createGain();
+      snapFilter.type = 'bandpass';
+      snapFilter.frequency.setValueAtTime(3200, time);
+      snapFilter.Q.setValueAtTime(1.5, time);
+      snapOsc.type = 'sawtooth';
+      snapOsc.frequency.setValueAtTime(440, time);
+      snapGain.gain.setValueAtTime(0.16, time);
+      snapGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.12);
+      snapOsc.connect(snapFilter);
+      snapFilter.connect(snapGain);
+      snapGain.connect(destination);
+      snapOsc.start(time);
+      snapOsc.stop(time + 0.14);
+    } catch {}
+  }
 
-    // 3. Steady Master Output Stage
-    const masterStage = ctx.createGain();
-    masterStage.gain.setValueAtTime(0.92, now);
+  private playBgmChordPluck(ctx: AudioContext, destination: GainNode, time: number, freqs: number[], dur = 0.28, vol = 0.16) {
+    try {
+      freqs.forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, time);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1300, time);
+        filter.frequency.exponentialRampToValueAtTime(380, time + dur);
+        gain.gain.setValueAtTime(vol / freqs.length, time);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(destination);
+        osc.start(time);
+        osc.stop(time + dur + 0.02);
+      });
+    } catch {}
+  }
 
-    synthGain.connect(masterStage);
-    padGain.connect(masterStage);
-    masterStage.connect(destination);
-    this.bgmActiveNodes.push(padGain, masterStage);
+  private playBgmBass(ctx: AudioContext, destination: GainNode, time: number, freq: number, dur = 0.22, vol = 0.28) {
+    try {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, time);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(350, time);
+      gain.gain.setValueAtTime(vol, time);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(destination);
+      osc.start(time);
+      osc.stop(time + dur + 0.02);
+    } catch {}
+  }
+
+  private scheduleBgmStep(ctx: AudioContext, destination: GainNode, time: number, mode: BgmMode, stepIndex: number) {
+    if (mode === 'rhythmic') {
+      // 120 BPM Workout Beat (4-bar progression: Am -> F -> C -> G)
+      const bar = Math.floor(stepIndex / 8) % 4;
+      const stepInBar = stepIndex % 8;
+
+      const chordData = [
+        { bass: 110.0, chord: [220.0, 261.63, 329.63] }, // Am
+        { bass: 87.31, chord: [174.61, 220.0, 261.63] }, // F
+        { bass: 65.41, chord: [261.63, 329.63, 392.0] },  // C
+        { bass: 98.0,  chord: [196.0, 246.94, 293.66] }, // G
+      ][bar];
+
+      if (stepInBar === 0) {
+        this.playBgmKick(ctx, destination, time, 1.0);
+        this.playBgmBass(ctx, destination, time, chordData.bass, 0.24, 0.30);
+        this.playBgmChordPluck(ctx, destination, time, chordData.chord, 0.30, 0.18);
+      } else if (stepInBar === 1) {
+        this.playBgmHiHat(ctx, destination, time, false);
+      } else if (stepInBar === 2) {
+        this.playBgmKick(ctx, destination, time, 0.85);
+        this.playBgmSnare(ctx, destination, time);
+        this.playBgmHiHat(ctx, destination, time, false);
+      } else if (stepInBar === 3) {
+        this.playBgmHiHat(ctx, destination, time, false);
+        this.playBgmChordPluck(ctx, destination, time, chordData.chord, 0.24, 0.14);
+      } else if (stepInBar === 4) {
+        this.playBgmKick(ctx, destination, time, 1.0);
+        this.playBgmBass(ctx, destination, time, chordData.bass, 0.24, 0.30);
+        this.playBgmHiHat(ctx, destination, time, false);
+      } else if (stepInBar === 5) {
+        this.playBgmHiHat(ctx, destination, time, false);
+      } else if (stepInBar === 6) {
+        this.playBgmKick(ctx, destination, time, 0.85);
+        this.playBgmSnare(ctx, destination, time);
+        this.playBgmHiHat(ctx, destination, time, false);
+      } else if (stepInBar === 7) {
+        this.playBgmHiHat(ctx, destination, time, true);
+        this.playBgmChordPluck(ctx, destination, time, chordData.chord, 0.22, 0.13);
+      }
+    } else if (mode === 'lofi') {
+      // 78 BPM Chill Groove (Cmaj7 -> Am7 -> Dm7 -> G7)
+      const bar = Math.floor(stepIndex / 8) % 4;
+      const stepInBar = stepIndex % 8;
+      const lofiChords = [
+        { bass: 65.41, chord: [130.81, 164.81, 196.0, 246.94] }, // Cmaj7
+        { bass: 55.0,  chord: [110.0, 130.81, 164.81, 196.0] },  // Am7
+        { bass: 73.42, chord: [146.83, 174.61, 220.0, 261.63] }, // Dm7
+        { bass: 98.0,  chord: [196.0, 246.94, 293.66, 349.23] }, // G7
+      ][bar];
+
+      if (stepInBar === 0) {
+        this.playBgmKick(ctx, destination, time, 0.75);
+        this.playBgmBass(ctx, destination, time, lofiChords.bass, 0.35, 0.24);
+        this.playBgmChordPluck(ctx, destination, time, lofiChords.chord, 0.45, 0.14);
+      } else if (stepInBar === 1 || stepInBar === 5) {
+        this.playBgmHiHat(ctx, destination, time, false);
+      } else if (stepInBar === 2 || stepInBar === 6) {
+        this.playBgmSnare(ctx, destination, time);
+        this.playBgmHiHat(ctx, destination, time, false);
+      } else if (stepInBar === 3 || stepInBar === 7) {
+        this.playBgmChordPluck(ctx, destination, time, lofiChords.chord, 0.35, 0.11);
+      } else if (stepInBar === 4) {
+        this.playBgmKick(ctx, destination, time, 0.7);
+        this.playBgmHiHat(ctx, destination, time, false);
+      }
+    } else if (mode === 'electronic') {
+      // 128 BPM High-Energy EDM Workout
+      const bar = Math.floor(stepIndex / 8) % 4;
+      const stepInBar = stepIndex % 8;
+      const edmChords = [
+        { bass: 65.41, chord: [261.63, 329.63, 392.0, 523.25] }, // C
+        { bass: 87.31, chord: [349.23, 440.0, 523.25] },          // F
+        { bass: 55.0,  chord: [220.0, 261.63, 329.63, 440.0] },  // Am
+        { bass: 98.0,  chord: [293.66, 392.0, 493.88] },          // G
+      ][bar];
+
+      if (stepInBar % 2 === 0) {
+        this.playBgmKick(ctx, destination, time, 1.0);
+        this.playBgmBass(ctx, destination, time, edmChords.bass, 0.18, 0.35);
+        if (stepInBar === 2 || stepInBar === 6) {
+          this.playBgmSnare(ctx, destination, time);
+        }
+      }
+      if (stepInBar % 2 === 1) {
+        this.playBgmHiHat(ctx, destination, time, true);
+      }
+      if (stepInBar === 0 || stepInBar === 3 || stepInBar === 6) {
+        this.playBgmChordPluck(ctx, destination, time, edmChords.chord, 0.20, 0.16);
+      }
+    } else if (mode === 'ambient') {
+      // 60 BPM Yoga Meditation Flow
+      const stepInBar = stepIndex % 4;
+      const ambientChords = [
+        [146.83, 220.0, 261.63, 329.63], // Dm7 (A432 base)
+        [174.61, 220.0, 261.63, 349.23], // Fmaj7
+        [196.0, 246.94, 293.66, 392.0],  // G
+        [220.0, 261.63, 329.63, 440.0],  // Am
+      ][stepInBar];
+      this.playBgmChordPluck(ctx, destination, time, ambientChords, 1.4, 0.14);
+    }
   }
 
   // ========================================================
@@ -2071,27 +2242,42 @@ class AudioEngine {
         setTimeout(() => {
           this.playCountdownVoice(1, settings);
           setTimeout(() => {
-            const samplePhrase = '次は股関節ストレッチ、30秒です。構えて、スタート！';
-            this.speak(
-              samplePhrase,
-              settings,
-              true,
-              () => {
-                setTimeout(() => {
-                  if (!wasBgmRunning) {
-                    this.stopBgm();
-                  }
-                  if (onComplete) {
-                    onComplete({
-                      success: true,
-                      details: isConstant
-                        ? '【完全一定音量テスト完了】カウントダウン（3, 2, 1）および音声ガイダンス再生中も、BGMの音量は一切下がることなく、100%完全一定音量で維持されました。'
-                        : '【ダッキングテスト完了】音声ガイダンス再生時にBGMの音量がスムーズに一時減音され、途切れることなく共存したあと、自動で元の音量に復帰しました。',
-                    });
-                  }
-                }, 2200);
-              }
-            );
+            if (this.isWebAudioVoiceMode(settings)) {
+              this.playStartVoice(settings);
+              setTimeout(() => {
+                if (!wasBgmRunning) {
+                  this.stopBgm();
+                }
+                if (onComplete) {
+                  onComplete({
+                    success: true,
+                    details: '【完全一定音量テスト完了】カウントダウン（3, 2, 1）およびスタート合図（ダッキング防止ボイス）の再生中も、BGMの音量は一切下がることなく、100%完全一定音量で維持されました。',
+                  });
+                }
+              }, 1800);
+            } else {
+              const samplePhrase = '次は股関節ストレッチ、30秒です。構えて、スタート！';
+              this.speak(
+                samplePhrase,
+                settings,
+                true,
+                () => {
+                  setTimeout(() => {
+                    if (!wasBgmRunning) {
+                      this.stopBgm();
+                    }
+                    if (onComplete) {
+                      onComplete({
+                        success: true,
+                        details: isConstant
+                          ? '【完全一定音量テスト完了】カウントダウン（3, 2, 1）および音声ガイダンス再生中も、BGMの音量は一切下がることなく、100%完全一定音量で維持されました。'
+                          : '【ダッキングテスト完了】音声ガイダンス再生時にBGMの音量がスムーズに一時減音され、途切れることなく共存したあと、自動で元の音量に復帰しました。',
+                      });
+                    }
+                  }, 2200);
+                }
+              );
+            }
           }, 800);
         }, 800);
       }, 800);
@@ -2187,8 +2373,12 @@ class AudioEngine {
     const pct = Math.round(safeVol * 100);
     const boostLabel = safeVol >= 1.5 ? '（大音量ブースト）' : safeVol >= 1.2 ? '（推奨音量）' : '';
     const sampleText = `次はフロントプランク、15秒。音声ガイド音量は${pct}パーセント${boostLabel}です。構えて、スタート！`;
-
-    this.speak(sampleText, testSettings, true);
+    if (this.isWebAudioVoiceMode(testSettings)) {
+      this.playReadyVoice(testSettings);
+      setTimeout(() => this.playStartVoice(testSettings), 850);
+    } else {
+      this.speak(sampleText, testSettings, true);
+    }
     // Play a crisp test tone through the voice bus so the volume level is instantly audible
     this.playTone(880, 120, 'triangle', Math.min(1.0, safeVol * 0.7));
   }

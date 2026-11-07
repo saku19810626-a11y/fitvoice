@@ -337,16 +337,16 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   soundEffects: true,
   soundVolume: 0.8,
   keepScreenAwake: true,
-  musicDuckingEnabled: false, // どんな時も音楽は一定音量（ダッキング無効）
+  musicDuckingEnabled: false, // どんな時も音楽は完全一定音量（ダッキング無効）
   duckingAmount: 0.28,
   bgmConstantVolume: true, // FITVOICE起動中は常に完全一定音量モード（ゼロダッキング）
-  guidanceAudioMode: 'tts_speech', // 統一音声読み上げ（種目名からカウント・合図まで同一の音声で一貫読み上げ、声の混ざりを完全防止）
+  guidanceAudioMode: 'webaudio_voice', // Web Audio固定ボイス（Spotify等の音楽音量変動ゼロ・推奨）
   announceExerciseNameInWebAudioMode: true, // 種目名（次はフロントプランク等）を確実に音声読み上げ
   bgmMode: 'off',
   bgmVolume: 0.25,
 };
 
-export const CODEBASE_CONTENT_VERSION = 'v3.4.2_20261028_unified_voice_consistency';
+export const CODEBASE_CONTENT_VERSION = 'v3.4.4_20261101_constant_volume_zero_ducking';
 
 const STORAGE_KEYS = {
   ROUTINES: 'fitvoice_custom_routines_v3',
@@ -588,17 +588,17 @@ export class StorageService {
       const data = localStorage.getItem(STORAGE_KEYS.SETTINGS);
       if (!data) return DEFAULT_VOICE_SETTINGS;
       const parsed = JSON.parse(data);
-      // Migrate to unified voice guidance mode to eliminate voice mixing issues on smartphones
-      if (!parsed.guidanceAudioMode || parsed.guidanceAudioMode === 'webaudio_voice') {
-        parsed.guidanceAudioMode = 'tts_speech';
+      // Migrate to Web Audio zero-ducking voice guidance mode to eliminate smartphone music ducking
+      if (
+        !parsed.guidanceAudioMode ||
+        parsed.guidanceAudioMode === 'tts_speech' ||
+        parsed.guidanceAudioMode === 'music_priority'
+      ) {
+        parsed.guidanceAudioMode = 'webaudio_voice';
       }
-      if (parsed.bgmConstantVolume === undefined) {
-        parsed.bgmConstantVolume = true;
-      }
-      if (parsed.musicDuckingEnabled === undefined) {
-        parsed.musicDuckingEnabled = false;
-      }
-      if (parsed.announceExerciseNameInWebAudioMode === undefined || parsed.announceExerciseNameInWebAudioMode === false) {
+      parsed.bgmConstantVolume = true;
+      parsed.musicDuckingEnabled = false;
+      if (parsed.announceExerciseNameInWebAudioMode === undefined) {
         parsed.announceExerciseNameInWebAudioMode = true;
       }
       if (parsed.speechVolume === undefined) {

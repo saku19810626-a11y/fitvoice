@@ -149,7 +149,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       speechRate: 1.05,
       voiceCharacter: 'natural',
       voiceURI: '',
-      guidanceAudioMode: 'tts_speech',
     };
     update(patch);
     setActivePresetId('natural');
@@ -167,7 +166,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       speechRate: 1.05,
       voiceCharacter: 'strict',
       voiceURI: maleVoice ? maleVoice.voiceURI : '',
-      guidanceAudioMode: 'tts_speech',
     };
     update(patch);
     setActivePresetId('strict');
@@ -185,7 +183,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       speechRate: 1.05,
       voiceCharacter: 'cheerful',
       voiceURI: femaleVoice ? femaleVoice.voiceURI : '',
-      guidanceAudioMode: 'tts_speech',
     };
     update(patch);
     setActivePresetId('cheerful');
@@ -286,7 +283,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const handleTestVoice = (customSettings?: VoiceSettings, customSample?: string) => {
     setIsPlayingTest(true);
     const target = customSettings || settings;
-    if (target.guidanceAudioMode === 'webaudio_voice') {
+    if (target.guidanceAudioMode === 'webaudio_voice' || audioEngine.isWebAudioVoiceMode(target)) {
       audioEngine.playCountdownVoice(3, target);
       setTimeout(() => audioEngine.playCountdownVoice(2, target), 650);
       setTimeout(() => audioEngine.playCountdownVoice(1, target), 1300);
@@ -334,10 +331,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             type="button"
             onClick={() => {
               audioEngine.playCountdownTone(true, settings.soundVolume);
-              audioEngine.speak(
-                'スマホでの音声ガイダンスが有効です。画面を見ずに声のカウントと指示に合わせてトレーニングできます。',
-                { ...settings, enabled: true }
-              );
+              if (audioEngine.isWebAudioVoiceMode(settings)) {
+                audioEngine.playReadyVoice(settings);
+                setTimeout(() => audioEngine.playStartVoice(settings), 800);
+              } else {
+                audioEngine.speak(
+                  'スマホでの音声ガイダンスが有効です。画面を見ずに声のカウントと指示に合わせてトレーニングできます。',
+                  { ...settings, enabled: true }
+                );
+              }
             }}
             className="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-md"
           >
@@ -380,17 +382,54 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </button>
 
             <button
-              onClick={() => update({ enabled: !settings.enabled })}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              type="button"
+              onClick={() => {
+                const nextEnabled = !settings.enabled;
+                update({ enabled: nextEnabled });
+                if (nextEnabled) {
+                  audioEngine.unlockAudio();
+                  audioEngine.playTone(880, 100, 'triangle', 0.4);
+                  audioEngine.speak('音声ガイドをオンにしました', { ...settings, enabled: true });
+                } else {
+                  audioEngine.stopSpeaking();
+                  audioEngine.stopAllVoiceClips();
+                  audioEngine.playTone(440, 70, 'triangle', 0.25);
+                }
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 ${
                 settings.enabled
                   ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-                  : 'bg-slate-800 text-slate-400'
+                  : 'bg-slate-800 text-slate-400 border border-slate-700'
               }`}
+              title={settings.enabled ? '音声ガイドをOFF（完全消音）にする' : '音声ガイドをONにする'}
             >
-              {settings.enabled ? '音声 ON' : '音声 OFF'}
+              <span className={`w-2 h-2 rounded-full ${settings.enabled ? 'bg-slate-950 animate-pulse' : 'bg-slate-500'}`} />
+              <span>{settings.enabled ? '音声 ON' : '音声 OFF'}</span>
             </button>
           </div>
         </div>
+
+        {/* Visual status banner when voice is OFF */}
+        {!settings.enabled && (
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2.5 flex items-center justify-between text-xs text-amber-300 animate-in fade-in">
+            <div className="flex items-center gap-2">
+              <VolumeX className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>現在<strong>音声ガイドはOFF（完全ミュート）</strong>です。カウント音や読み上げは一切鳴りません。</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                update({ enabled: true });
+                audioEngine.unlockAudio();
+                audioEngine.playTone(880, 100, 'triangle', 0.4);
+                audioEngine.speak('音声ガイドをオンにしました', { ...settings, enabled: true });
+              }}
+              className="ml-2 px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-[10px] shrink-0 active:scale-95 transition-all"
+            >
+              ONにする
+            </button>
+          </div>
+        )}
 
         {/* 1. Voice Tone Selection (Simple 3 options: Standard, Male, Female) */}
         <div className="space-y-2">
@@ -938,12 +977,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
 
             <div className="grid grid-cols-1 gap-2.5">
-              {/* Option A: Unified Trainer Voice (Default & Recommended - prevents voice mixing) */}
+              {/* Option A: Web Audio Voice Guidance (Default & Recommended - 100% Constant Music Volume, Zero Ducking) */}
               <button
                 type="button"
-                onClick={() => update({ guidanceAudioMode: 'tts_speech' })}
+                onClick={() => update({ guidanceAudioMode: 'webaudio_voice', bgmConstantVolume: true, musicDuckingEnabled: false })}
                 className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
-                  settings.guidanceAudioMode === 'tts_speech' || !settings.guidanceAudioMode
+                  settings.guidanceAudioMode === 'webaudio_voice' || !settings.guidanceAudioMode
                     ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
                 }`}
@@ -951,16 +990,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>統一音声ガイダンス（声の混ざりを完全防止・推奨）</span>
+                    <span>Web Audioボイスガイダンス（音楽の音量変動ゼロ・推奨）</span>
                   </span>
-                  {(settings.guidanceAudioMode === 'tts_speech' || !settings.guidanceAudioMode) && (
+                  {(settings.guidanceAudioMode === 'webaudio_voice' || !settings.guidanceAudioMode) && (
                     <span className="text-[9px] bg-emerald-500/30 text-emerald-300 font-bold px-2 py-0.5 rounded-md">
-                      推奨・標準
+                      推奨・一定音量
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed pl-6">
-                  種目名からカウント（3・2・1）、スタート合図、左右交代、休憩案内まで、選択した同一のトレーナー音声（標準・男性・女性）で一貫して読み上げます。途中で標準声と女性声が混ざる不具合を完全に防止します。
+                  カウント（3・2・1）、スタート合図、半分経過、残り10秒、左右交代、休憩案内、達成音まで、Web Audio API経由のクリアボイスで発音します。スマートフォンでSpotifyやApple Music等の音楽を流しながらでも、音楽の音量が上がったり下がったりせず完全一定音量でスムーズに流れます。
                 </p>
               </button>
 
@@ -990,12 +1029,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </p>
               </button>
 
-              {/* Option C: Fixed Web Audio Pre-recorded Clips */}
+              {/* Option C: Device TTS Speech Synthesis */}
               <button
                 type="button"
-                onClick={() => update({ guidanceAudioMode: 'webaudio_voice', bgmConstantVolume: true, musicDuckingEnabled: false })}
+                onClick={() => update({ guidanceAudioMode: 'tts_speech' })}
                 className={`p-3.5 rounded-2xl text-left border transition-all active:scale-[0.98] ${
-                  settings.guidanceAudioMode === 'webaudio_voice'
+                  settings.guidanceAudioMode === 'tts_speech'
                     ? 'bg-amber-500/20 border-amber-500 text-white shadow-sm ring-1 ring-amber-500/40'
                     : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-400'
                 }`}
@@ -1003,16 +1042,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <Volume2 className="w-4 h-4 text-amber-400" />
-                    <span>Web Audio固定ボイス（Spotify等の音楽音量変動ゼロ）</span>
+                    <span>端末合成音声読み上げ（TTS音声）</span>
                   </span>
-                  {settings.guidanceAudioMode === 'webaudio_voice' && (
+                  {settings.guidanceAudioMode === 'tts_speech' && (
                     <span className="text-[9px] bg-amber-500/30 text-amber-300 font-bold px-2 py-0.5 rounded-md">
                       選択中
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed pl-6">
-                  事前収録の固定クリップ音声でカウントやスタートを発音します。
+                  お使いのスマートフォンの合成音声（標準・男性・女性）で読み上げます。※iOSやAndroidのシステム仕様により、外部音楽の音量が一時的に下がることがあります。
                 </p>
               </button>
             </div>

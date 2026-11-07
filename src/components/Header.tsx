@@ -24,10 +24,17 @@ export const Header: React.FC<HeaderProps> = ({
   const { isOffline, isInstallable, install } = usePWAInstall();
 
   const toggleVoice = () => {
-    const updated = { ...voiceSettings, enabled: !voiceSettings.enabled };
+    const nextEnabled = !voiceSettings.enabled;
+    const updated = { ...voiceSettings, enabled: nextEnabled };
     onUpdateVoiceSettings(updated);
-    if (updated.enabled) {
+    if (nextEnabled) {
+      audioEngine.unlockAudio();
+      audioEngine.playTone(880, 100, 'triangle', 0.4);
       audioEngine.speak('音声ガイドをオンにしました', updated);
+    } else {
+      audioEngine.stopSpeaking();
+      audioEngine.stopAllVoiceClips();
+      audioEngine.playTone(440, 70, 'triangle', 0.25);
     }
   };
 
