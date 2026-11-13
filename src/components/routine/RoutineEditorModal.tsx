@@ -339,6 +339,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
     rate = speechRate,
     pitch = speechPitch
   ) => {
+    audioEngine.unlockAudio();
     setIsPlayingVoiceTest(true);
     const testOverride: RoutineVoiceOverride = {
       useCustomVoice: true,

@@ -10,8 +10,9 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
     name: '動的ストレッチ',
     description: '運動前のウォーミングアップ・関節可動域を広げるダイナミックストレッチ',
     createdAt: 1700000000000,
+    updatedAt: 1794465302619,
     voice: {
-      useCustomVoice: false, // アプリ標準の音声設定に従う（ユーザーが設定した声・速度・高さをそのまま使用）
+      useCustomVoice: false,
     },
     items: [
       {
@@ -35,8 +36,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         durationSeconds: 30,
         targetReps: 10,
         secondsPerRep: 2,
-        sets: 1,
-        sideType: 'left_right',
+        sets: 2,
+        sideType: 'none',
         sideSwitchSeconds: 5,
         restSeconds: 5,
         intervalToNextSeconds: 5,
@@ -49,8 +50,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         durationSeconds: 30,
         targetReps: 10,
         secondsPerRep: 2,
-        sets: 1,
-        sideType: 'left_right',
+        sets: 2,
+        sideType: 'none',
         sideSwitchSeconds: 5,
         restSeconds: 5,
         intervalToNextSeconds: 5,
@@ -66,8 +67,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         sets: 1,
         sideType: 'left_right',
         sideSwitchSeconds: 5,
-        restSeconds: 5,
-        intervalToNextSeconds: 5,
+        restSeconds: 10,
+        intervalToNextSeconds: 10,
         notes: '',
       },
       {
@@ -81,7 +82,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         sideType: 'none',
         sideSwitchSeconds: 5,
         restSeconds: 5,
-        intervalToNextSeconds: 5,
+        intervalToNextSeconds: 10,
         notes: '',
       },
       {
@@ -93,9 +94,9 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         secondsPerRep: 3,
         sets: 1,
         sideType: 'left_right',
-        sideSwitchSeconds: 8,
-        restSeconds: 5,
-        intervalToNextSeconds: 5,
+        sideSwitchSeconds: 10,
+        restSeconds: 10,
+        intervalToNextSeconds: 10,
         notes: '',
       },
       {
@@ -105,8 +106,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         durationSeconds: 30,
         targetReps: 10,
         secondsPerRep: 2,
-        sets: 2,
-        sideType: 'left_right',
+        sets: 3,
+        sideType: 'none',
         sideSwitchSeconds: 5,
         restSeconds: 5,
         intervalToNextSeconds: 5,
@@ -119,8 +120,14 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
     name: '体幹トレーニング',
     description: 'プランクとバランス動作でブレないインナーマッスルを作る',
     createdAt: 1700000000001,
+    updatedAt: 1794465341103,
     voice: {
-      useCustomVoice: false, // アプリ標準の音声設定に従う
+      useCustomVoice: false,
+      voiceCharacter: 'natural',
+      voiceURI: '',
+      speechRate: 1.05,
+      speechPitch: 1.0,
+      phraseStyle: 'japanese_number',
     },
     items: [
       {
@@ -133,8 +140,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         sets: 2,
         sideType: 'none',
         sideSwitchSeconds: 5,
-        restSeconds: 5,
-        intervalToNextSeconds: 5,
+        restSeconds: 10,
+        intervalToNextSeconds: 8,
         notes: '背中をまっすぐに保ち、お腹を引き締める',
       },
       {
@@ -144,11 +151,11 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         durationSeconds: 15,
         targetReps: 10,
         secondsPerRep: 3,
-        sets: 2,
-        sideType: 'left_right',
+        sets: 4,
+        sideType: 'none',
         sideSwitchSeconds: 5,
-        restSeconds: 5,
-        intervalToNextSeconds: 5,
+        restSeconds: 10,
+        intervalToNextSeconds: 10,
         notes: '脇腹のくびれ・体幹側面の強化',
       },
       {
@@ -160,9 +167,9 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         secondsPerRep: 3,
         sets: 2,
         sideType: 'left_right',
-        sideSwitchSeconds: 5,
-        restSeconds: 5,
-        intervalToNextSeconds: 5,
+        sideSwitchSeconds: 10,
+        restSeconds: 10,
+        intervalToNextSeconds: 10,
         notes: '対角の手足をゆっくり伸ばして戻す',
       },
       {
@@ -175,8 +182,8 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         sets: 2,
         sideType: 'none',
         sideSwitchSeconds: 5,
-        restSeconds: 5,
-        intervalToNextSeconds: 5,
+        restSeconds: 10,
+        intervalToNextSeconds: 10,
         notes: '息を吐ききり、お腹を薄く固めたままキープ',
       },
       {
@@ -200,15 +207,21 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
     name: '静的ストレッチ',
     description: '股関節と背中・下半身を緩めて睡眠の質を高める',
     createdAt: 1700000000002,
+    updatedAt: 1794465395817,
     voice: {
-      useCustomVoice: false, // アプリ標準の音声設定に従う
+      useCustomVoice: false,
+      voiceCharacter: 'natural',
+      voiceURI: '',
+      speechRate: 1.05,
+      speechPitch: 1.0,
+      phraseStyle: 'japanese_number',
     },
     items: [
       {
         id: 'item-1791012461785-1',
         name: '肩、腕、肩甲骨引き寄せ',
         type: 'time',
-        durationSeconds: 10,
+        durationSeconds: 15,
         targetReps: 10,
         secondsPerRep: 3,
         sets: 1,
@@ -222,7 +235,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         id: 'item-1791012496666-2',
         name: '体側、脇腹ストレッチ',
         type: 'time',
-        durationSeconds: 10,
+        durationSeconds: 15,
         targetReps: 10,
         secondsPerRep: 3,
         sets: 1,
@@ -236,7 +249,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         id: 'item-1791012533492-3',
         name: '首、肩上部ストレッチ',
         type: 'time',
-        durationSeconds: 10,
+        durationSeconds: 15,
         targetReps: 10,
         secondsPerRep: 2,
         sets: 1,
@@ -250,7 +263,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         id: 'item-1791012583585-4',
         name: '手首、前腕ストレッチ',
         type: 'time',
-        durationSeconds: 10,
+        durationSeconds: 15,
         targetReps: 10,
         secondsPerRep: 3,
         sets: 1,
@@ -264,14 +277,14 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         id: 'item-1791012618867-5',
         name: 'ふくらはぎ、アキレス腱',
         type: 'time',
-        durationSeconds: 10,
+        durationSeconds: 15,
         targetReps: 10,
         secondsPerRep: 3,
         sets: 1,
         sideType: 'left_right',
         sideSwitchSeconds: 5,
         restSeconds: 5,
-        intervalToNextSeconds: 5,
+        intervalToNextSeconds: 10,
         notes: '',
       },
       {
@@ -285,7 +298,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         sideType: 'none',
         sideSwitchSeconds: 5,
         restSeconds: 5,
-        intervalToNextSeconds: 5,
+        intervalToNextSeconds: 10,
         notes: '',
       },
       {
@@ -299,7 +312,7 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         sideType: 'left_right',
         sideSwitchSeconds: 5,
         restSeconds: 10,
-        intervalToNextSeconds: 5,
+        intervalToNextSeconds: 10,
         notes: '',
       },
       {
@@ -309,10 +322,10 @@ export const DEFAULT_ROUTINES: CustomRoutine[] = [
         durationSeconds: 30,
         targetReps: 10,
         secondsPerRep: 2,
-        sets: 2,
-        sideType: 'left_right',
+        sets: 4,
+        sideType: 'none',
         sideSwitchSeconds: 5,
-        restSeconds: 10,
+        restSeconds: 5,
         intervalToNextSeconds: 5,
         notes: '',
       },
@@ -346,7 +359,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   bgmVolume: 0.25,
 };
 
-export const CODEBASE_CONTENT_VERSION = 'v3.4.5_20261107_sync_20_exercises_consistent';
+export const CODEBASE_CONTENT_VERSION = 'v3.5.0_20261112_sync_user_customized_routines';
 
 const STORAGE_KEYS = {
   ROUTINES: 'fitvoice_custom_routines_v3',
@@ -515,7 +528,8 @@ export class StorageService {
       }
 
       // 3. First-run default initialization only (when user has never created or loaded routines)
-      this.saveRoutines(DEFAULT_ROUTINES, true);
+      this.saveRoutines(DEFAULT_ROUTINES, false);
+      this.setLastLocalEditTime(0);
       localStorage.setItem(STORAGE_KEYS.CONTENT_VERSION, CODEBASE_CONTENT_VERSION);
       return DEFAULT_ROUTINES;
     } catch {

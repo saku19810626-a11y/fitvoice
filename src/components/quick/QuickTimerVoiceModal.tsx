@@ -343,7 +343,72 @@ export const QuickTimerVoiceModal: React.FC<QuickTimerVoiceModalProps> = ({
             </div>
           </div>
 
-          {/* 4. Speed & Pitch Adjustments */}
+          {/* 4. Voice Guidance Volume & Boost (Spotify/Apple Music 対応) */}
+          <div className="bg-slate-950/80 rounded-2xl border border-emerald-500/30 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Volume2 className="w-4 h-4 text-emerald-400" />
+                <span className="text-xs font-bold text-white">音声ガイド音量</span>
+                <span className="text-[10px] font-mono font-bold text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded-md border border-emerald-500/30">
+                  {Math.round((settings.speechVolume ?? 1.2) * 100)}%
+                </span>
+                {(settings.speechVolume ?? 1.2) >= 1.2 && (
+                  <span className="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded font-bold">
+                    音楽時推奨
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-6 gap-1">
+              {[
+                { v: 0.5, label: '50%' },
+                { v: 0.8, label: '80%' },
+                { v: 1.0, label: '100%' },
+                { v: 1.2, label: '120%推' },
+                { v: 1.5, label: '150%大' },
+                { v: 2.0, label: '200%特' },
+              ].map((chip) => (
+                <button
+                  key={chip.v}
+                  type="button"
+                  onClick={() => {
+                    onUpdateSettings({ ...settings, speechVolume: chip.v });
+                    audioEngine.setMasterVoiceVolume(chip.v);
+                  }}
+                  className={`py-1 rounded-xl text-[10px] font-bold transition-all ${
+                    Math.abs((settings.speechVolume ?? 1.2) - chip.v) < 0.03
+                      ? 'bg-emerald-500 text-slate-950 font-black'
+                      : 'bg-slate-900 text-slate-300 border border-slate-800'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="range"
+              min="0.20"
+              max="2.00"
+              step="0.05"
+              value={settings.speechVolume ?? 1.2}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                onUpdateSettings({ ...settings, speechVolume: val });
+                audioEngine.setMasterVoiceVolume(val);
+              }}
+              className="w-full accent-emerald-500 cursor-pointer h-2 bg-slate-800 rounded-lg"
+            />
+            <div className="flex justify-between text-[9px] text-slate-500 font-mono">
+              <span>20% (小)</span>
+              <span>100% (標準)</span>
+              <span className="text-emerald-400 font-bold">120%〜150% (Spotify等音楽時推奨)</span>
+              <span>200% (特大)</span>
+            </div>
+          </div>
+
+          {/* 5. Speed & Pitch Adjustments */}
           <div className="bg-slate-950/60 rounded-2xl border border-slate-800 p-3.5 space-y-3">
             <div className="flex items-center gap-1.5 text-xs font-bold text-white">
               <Gauge className="w-3.5 h-3.5 text-emerald-400" />

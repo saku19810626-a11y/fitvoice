@@ -8,6 +8,7 @@ import { QuickTimerTab } from './components/quick/QuickTimerTab';
 import { SettingsTab } from './components/settings/SettingsTab';
 import { SharePhoneModal } from './components/common/SharePhoneModal';
 import { SmartphoneVoiceGuideModal } from './components/common/SmartphoneVoiceGuideModal';
+import { MusicVolumeBalanceModal } from './components/common/MusicVolumeBalanceModal';
 import { CustomRoutine, VoiceSettings, RoutineVoiceOverride } from './types';
 import { StorageService, DEFAULT_ROUTINES, DEFAULT_VOICE_SETTINGS } from './utils/storage';
 import { CloudSyncService, getOrCreateSyncKey, setCustomSyncKey } from './utils/firebaseSync';
@@ -35,9 +36,10 @@ export default function App() {
   const [editingRoutine, setEditingRoutine] = useState<CustomRoutine | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
 
-  // Smartphone Share Modal & Smartphone Voice Guide Modal
+  // Smartphone Share Modal, Voice Guide Modal, & Music Volume Balance Modal
   const [isSharePhoneOpen, setIsSharePhoneOpen] = useState(false);
   const [isSmartphoneVoiceModalOpen, setIsSmartphoneVoiceModalOpen] = useState(false);
+  const [isVolumeModalOpen, setIsVolumeModalOpen] = useState(false);
 
   // Load local settings & subscribe to real-time Cloud Sync
   useEffect(() => {
@@ -46,18 +48,17 @@ export default function App() {
     setRoutines(cachedRoutines);
     setVoiceSettings(StorageService.getVoiceSettings());
 
-    // If opened on smartphone via QR code / link with ?syncKey in URL,
-    // this is a receiver device: fetch latest from server and update local cache
-    const isReceiver = typeof window !== 'undefined' && window.location.search.includes('syncKey');
-    if (isReceiver) {
-      CloudSyncService.fetchLatestFromCloud(syncKey).then((result) => {
-        if (result && result.routines.length > 0) {
+    // On app boot, fetch latest from server (works whether opened via QR, ?syncKey URL, or direct plain URL)
+    CloudSyncService.fetchLatestFromCloud(syncKey).then((result) => {
+      if (result && result.routines.length > 0) {
+        const localLastEdit = StorageService.getLastLocalEditTime();
+        if (localLastEdit === 0 || result.updatedAt >= localLastEdit) {
           setRoutines(result.routines);
           StorageService.saveRoutines(result.routines, false);
           StorageService.setLastLocalEditTime(result.updatedAt);
         }
-      });
-    }
+      }
+    });
 
     // 2. Subscribe to real-time updates for this syncKey with persistent edit time guard
     const unsubscribe = CloudSyncService.subscribeToRoutines(
@@ -87,9 +88,9 @@ export default function App() {
 
     const tryStart = () => {
       audioEngine.configureAudioSession();
+      audioEngine.unlockAudio();
       audioEngine.ensureAmbientCarrier();
       if (mode !== 'off') {
-        audioEngine.unlockAudio();
         if (!audioEngine.isBgmPlaying()) {
           audioEngine.startBgm(mode, volume);
         }
@@ -157,6 +158,8 @@ export default function App() {
   };
 
   const handleStartRoutine = (routine: CustomRoutine) => {
+    audioEngine.configureAudioSession();
+    audioEngine.unlockAudio();
     setActivePlayingRoutine(routine);
     setIsPlayerOpen(true);
   };
@@ -297,6 +300,7 @@ export default function App() {
         onOpenQuickTimer={() => setActiveTab('quick')}
         onOpenSharePhone={() => setIsSharePhoneOpen(true)}
         onOpenSmartphoneVoiceGuide={() => setIsSmartphoneVoiceModalOpen(true)}
+        onOpenVolumeModal={() => setIsVolumeModalOpen(true)}
         isCloudConnected={isCloudConnected}
       />
 
@@ -354,6 +358,7 @@ export default function App() {
             onForceUpdateToLatest={handleForceUpdateToLatest}
             onOpenSharePhone={() => setIsSharePhoneOpen(true)}
             onOpenSmartphoneVoiceGuide={() => setIsSmartphoneVoiceModalOpen(true)}
+            onOpenVolumeModal={() => setIsVolumeModalOpen(true)}
             syncKey={syncKey}
             onUpdateSyncKey={handleUpdateSyncKey}
             routines={routines}
@@ -383,6 +388,14 @@ export default function App() {
           setRoutines(synced);
           StorageService.saveRoutines(synced, false);
         }}
+      />
+
+      {/* Smartphone Music & Voice Volume Balance Modal (Spotify/Apple Music 対応) */}
+      <MusicVolumeBalanceModal
+        isOpen={isVolumeModalOpen}
+        onClose={() => setIsVolumeModalOpen(false)}
+        voiceSettings={voiceSettings}
+        onUpdateVoiceSettings={handleUpdateVoiceSettings}
       />
 
       {/* Smartphone Voice Guidance & Test Modal */}

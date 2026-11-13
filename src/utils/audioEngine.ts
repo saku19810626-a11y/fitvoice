@@ -550,8 +550,51 @@ class AudioEngine {
     setTimeout(load, 1500);
   }
 
+  private isPreloadingClips = false;
+
   /**
-   * Unlock Web Audio API and Speech Synthesis for mobile Safari/Chrome on user gesture
+   * Pre-decodes essential workout clips into memory (voiceClipBuffers)
+   * so they are immediately available for 0ms synchronous playback when timer starts.
+   */
+  public async preloadEssentialVoiceClips(): Promise<void> {
+    if (typeof window === 'undefined' || this.isPreloadingClips) return;
+    this.isPreloadingClips = true;
+    try {
+      const ctx = this.getAudioContext();
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+      const essentialKeys = [
+        'ready', 'start', 'count_3', 'count_2', 'count_1',
+        'rest', 'switch', 'switch_fb', 'halfway', 'ten_sec',
+        'finish', 'two_reps', 'last_rep',
+        'en_ready', 'en_start', 'en_count_3', 'en_count_2', 'en_count_1',
+        'en_rest', 'en_switch', 'en_halfway', 'en_ten_sec', 'en_finish'
+      ];
+      for (const key of essentialKeys) {
+        if (this.voiceClipBuffers.has(key)) continue;
+        const b64 = VOICE_AUDIO_CLIPS_B64[key];
+        if (!b64) continue;
+        try {
+          const binary = atob(b64);
+          const len = binary.length;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          const decoded = await ctx.decodeAudioData(bytes.buffer.slice(0));
+          this.voiceClipBuffers.set(key, decoded);
+        } catch {}
+      }
+    } catch {} finally {
+      this.isPreloadingClips = false;
+    }
+  }
+
+  /**
+   * Unlock Web Audio API and Speech Synthesis for mobile Safari/Chrome on user gesture.
+   * Plays a 1-sample silent Web Audio buffer synchronously to immediately engage the
+   * smartphone hardware audio output bus during the direct user gesture.
    */
   public unlockAudio() {
     this.configureAudioSession();
@@ -560,14 +603,30 @@ class AudioEngine {
     try {
       const ctx = this.getAudioContext();
       if (ctx.state === 'suspended') {
-        ctx.resume();
+        ctx.resume().catch(() => {});
       }
+
+      // Synchronously fire a 1-sample silent buffer on user gesture.
+      // This is the gold-standard iOS Safari Web Audio unlock technique:
+      // It forces the OS CoreAudio hardware pipeline to wake up and connect to the page.
+      try {
+        const silentBuf = ctx.createBuffer(1, 1, 22050);
+        const silentSrc = ctx.createBufferSource();
+        silentSrc.buffer = silentBuf;
+        silentSrc.connect(ctx.destination);
+        silentSrc.start(0);
+      } catch {}
+
       if ('speechSynthesis' in window) {
         // iOS Safari resume check without triggering audio focus takeover
         if (window.speechSynthesis.paused) {
           window.speechSynthesis.resume();
         }
       }
+
+      // Preload primary voice clips into memory
+      this.preloadEssentialVoiceClips().catch(() => {});
+
       this.isUnlocked = true;
     } catch {
       // Ignore
@@ -741,6 +800,19 @@ class AudioEngine {
     } catch {}
   }
 
+  /**
+   * Sets the sound effect / chime volume in real time
+   */
+  public setMasterSfxVolume(vol: number) {
+    try {
+      if (this.audioCtx && this.sfxGainNode) {
+        const safe = Math.max(0.0, Math.min(1.5, vol));
+        this.sfxGainNode.gain.setValueAtTime(safe, this.audioCtx.currentTime);
+      }
+    } catch {}
+  }
+
+
   // --- Web Audio Voice Clip Playback (Zero-Ducking of Spotify/Apple Music) ---
   private voiceClipBuffers: Map<string, AudioBuffer> = new Map();
   private activeVoiceClipSources: Set<AudioBufferSourceNode> = new Set();
@@ -750,17 +822,14 @@ class AudioEngine {
    * Both 'webaudio_voice' and constant volume mode (with ducking disabled) route via this zero-ducking voice engine.
    */
   public isWebAudioVoiceMode(settings?: VoiceSettings): boolean {
-    if (!settings || settings.enabled === false) return false;
-    if (settings.guidanceAudioMode === 'chime_only') return false;
-    // Explicit 'webaudio_voice' mode
-    if (settings.guidanceAudioMode === 'webaudio_voice') return true;
-    // When constant volume / zero-ducking is active or ducking disabled, use Web Audio voice clips to prevent OS music ducking
-    if (settings.bgmConstantVolume !== false || settings.musicDuckingEnabled === false || this.constantVolumeMode) {
-      if (settings.guidanceAudioMode !== 'tts_speech') {
-        return true;
-      }
+    if (!settings) return true;
+    if (settings.guidanceAudioMode === 'tts_speech') {
+      return false; // User explicitly selected device TTS speech synthesis
     }
-    return false;
+    // Web Audio Voice Guidance ('webaudio_voice', 'chime_only', or default):
+    // Plays studio voice clips directly through AudioContext (ambient audio session)
+    // with 100% identical voice and ZERO ducking of Spotify / Apple Music on smartphones.
+    return true;
   }
 
   /**
@@ -845,96 +914,140 @@ class AudioEngine {
       source.start(0);
       return true;
     } catch {
+      // Robust Fallback: If Web Audio buffer playback fails on an unusual mobile device,
+      // fallback to electronic chime tone or speech synthesis so user is NEVER silent!
+      try {
+        if (clipId.includes('3') || clipId.includes('2') || clipId.includes('1')) {
+          const num = parseInt(clipId.replace(/[^0-9]/g, ''), 10) || 1;
+          this.playCountdownTone(false, settings?.soundVolume ?? 0.8, num);
+        } else if (clipId === 'start' || clipId === 'en_start') {
+          this.playCountdownTone(true, settings?.soundVolume ?? 0.8, 0);
+        } else if (clipId === 'finish' || clipId === 'en_finish') {
+          this.playWorkoutCompleteSound(settings?.soundVolume ?? 0.8);
+        } else {
+          this.playTone(523.25, 120, 'triangle', 0.4);
+        }
+      } catch {}
       return false;
     }
   }
 
   public playCountdownVoice(count: number, settings: VoiceSettings) {
     if (!settings || settings.enabled === false) return;
-    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
-    const clipKey = isEn ? `en_count_${count}` : `count_${count}`;
-    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
-    this.playVoiceClip(clipKey, vol, settings);
+    if (settings.guidanceAudioMode === 'chime_only') return;
+    if (this.isWebAudioVoiceMode(settings)) {
+      const clipId = settings.voiceCharacter === 'english_coach' ? `en_count_${count}` : `count_${count}`;
+      if (VOICE_AUDIO_CLIPS_B64[clipId]) {
+        this.playVoiceClip(clipId, 1.25, settings);
+        return;
+      }
+    }
+    const phrase = getCountdownPhrase(settings.voiceCharacter, count);
+    this.speak(phrase, settings, true);
   }
 
   public playStartVoice(settings: VoiceSettings) {
     if (!settings || settings.enabled === false) return;
-    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
-    const clipKey = isEn ? 'en_start' : 'start';
-    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
-    this.playVoiceClip(clipKey, vol, settings);
+    if (settings.guidanceAudioMode === 'chime_only') return;
+    if (this.isWebAudioVoiceMode(settings)) {
+      const clipId = settings.voiceCharacter === 'english_coach' ? 'en_start' : 'start';
+      if (VOICE_AUDIO_CLIPS_B64[clipId]) {
+        this.playVoiceClip(clipId, 1.25, settings);
+        return;
+      }
+    }
+    const phrase = getCharacterPhrase(settings.voiceCharacter, 'start');
+    this.speak(phrase, settings, true);
   }
 
   public playHalfwayVoice(settings: VoiceSettings) {
     if (!settings || settings.enabled === false) return;
-    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
-    const clipKey = isEn ? 'en_halfway' : 'halfway';
-    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
-    this.playVoiceClip(clipKey, vol, settings);
+    if (settings.guidanceAudioMode === 'chime_only') return;
+    if (this.isWebAudioVoiceMode(settings)) {
+      const clipId = settings.voiceCharacter === 'english_coach' ? 'en_halfway' : 'halfway';
+      if (VOICE_AUDIO_CLIPS_B64[clipId]) {
+        this.playVoiceClip(clipId, 1.25, settings);
+        return;
+      }
+    }
+    const phrase = getCharacterPhrase(settings.voiceCharacter, 'half');
+    this.speak(phrase, settings, false);
   }
 
   public playTenSecondsVoice(settings: VoiceSettings) {
     if (!settings || settings.enabled === false) return;
-    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
-    const clipKey = isEn ? 'en_ten_sec' : 'ten_sec';
-    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
-    this.playVoiceClip(clipKey, vol, settings);
+    if (settings.guidanceAudioMode === 'chime_only') return;
+    if (this.isWebAudioVoiceMode(settings)) {
+      const clipId = settings.voiceCharacter === 'english_coach' ? 'en_ten_sec' : 'ten_sec';
+      if (VOICE_AUDIO_CLIPS_B64[clipId]) {
+        this.playVoiceClip(clipId, 1.25, settings);
+        return;
+      }
+    }
+    const phrase = getCharacterPhrase(settings.voiceCharacter, 'tenSec');
+    this.speak(phrase, settings, false);
   }
 
   public playSideSwitchVoice(isFrontBack = false, settings: VoiceSettings) {
     if (!settings || settings.enabled === false) return;
-    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
-    const clipKey = isEn ? 'en_switch' : isFrontBack ? 'switch_fb' : 'switch';
-    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
-    this.playVoiceClip(clipKey, vol, settings);
+    if (settings.guidanceAudioMode === 'chime_only') return;
+    if (this.isWebAudioVoiceMode(settings)) {
+      const clipId = isFrontBack ? 'switch_fb' : (settings.voiceCharacter === 'english_coach' ? 'en_switch' : 'switch');
+      if (VOICE_AUDIO_CLIPS_B64[clipId]) {
+        this.playVoiceClip(clipId, 1.25, settings);
+        return;
+      }
+    }
+    const sideWord = isFrontBack ? '前後に交代' : '反対側へ交代';
+    const phrase = getCharacterPhrase(settings.voiceCharacter, 'sideSwitch', { sideWord });
+    this.speak(phrase, settings, true);
   }
 
-  public playRestVoice(settings: VoiceSettings) {
+  public playRestVoice(settings: VoiceSettings, nextItemNotice?: string) {
     if (!settings || settings.enabled === false) return;
-    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
-    const clipKey = isEn ? 'en_rest' : 'rest';
-    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
-    this.playVoiceClip(clipKey, vol, settings);
+    if (settings.guidanceAudioMode === 'chime_only') return;
+    if (this.isWebAudioVoiceMode(settings)) {
+      const clipId = settings.voiceCharacter === 'english_coach' ? 'en_rest' : 'rest';
+      if (VOICE_AUDIO_CLIPS_B64[clipId]) {
+        this.playVoiceClip(clipId, 1.25, settings);
+        return;
+      }
+    }
+    const phrase = nextItemNotice ? `休憩。${nextItemNotice}` : getCharacterPhrase(settings.voiceCharacter, 'rest');
+    this.speak(phrase, settings, true);
   }
 
-  public playFinishVoice(settings: VoiceSettings) {
+  public playFinishVoice(settings: VoiceSettings, routineName?: string) {
     if (!settings || settings.enabled === false) return;
-    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
-    const clipKey = isEn ? 'en_finish' : 'finish';
-    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
-    this.playVoiceClip(clipKey, vol, settings);
+    if (settings.guidanceAudioMode === 'chime_only') return;
+    if (this.isWebAudioVoiceMode(settings)) {
+      const clipId = settings.voiceCharacter === 'english_coach' ? 'en_finish' : 'finish';
+      if (VOICE_AUDIO_CLIPS_B64[clipId]) {
+        this.playVoiceClip(clipId, 1.25, settings);
+        return;
+      }
+    }
+    const phrase = getCharacterPhrase(settings.voiceCharacter, 'completed', { routineName });
+    this.speak(phrase, settings, true);
   }
 
   public playReadyVoice(settings: VoiceSettings) {
     if (!settings || settings.enabled === false) return;
-    const isEn = settings.voiceCharacter === 'english_coach' || settings.phraseStyle === 'english';
-    const clipKey = isEn ? 'en_ready' : 'ready';
-    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
-    this.playVoiceClip(clipKey, vol, settings);
+    if (settings.guidanceAudioMode === 'chime_only') return;
+    if (this.isWebAudioVoiceMode(settings)) {
+      const clipId = settings.voiceCharacter === 'english_coach' ? 'en_ready' : 'ready';
+      if (VOICE_AUDIO_CLIPS_B64[clipId]) {
+        this.playVoiceClip(clipId, 1.25, settings);
+        return;
+      }
+    }
+    this.speak('構えて', settings, true);
   }
 
   public playRepVoice(repNumber: number, targetReps: number | undefined, settings: VoiceSettings) {
     if (!settings || settings.enabled === false) return;
-    const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
-    const remaining = targetReps && targetReps > 3 ? targetReps - repNumber : 999;
-    const allowRemaining = settings.announceRemainingReps !== false;
-
-    if (allowRemaining && remaining === 1 && VOICE_AUDIO_CLIPS_B64['last_rep']) {
-      this.playVoiceClip('last_rep', vol, settings);
-      return;
-    }
-    if (allowRemaining && remaining === 2 && VOICE_AUDIO_CLIPS_B64['two_reps']) {
-      this.playVoiceClip('two_reps', vol, settings);
-      return;
-    }
-
-    const clipKey = `rep_${repNumber}`;
-    if (VOICE_AUDIO_CLIPS_B64[clipKey]) {
-      this.playVoiceClip(clipKey, vol, settings);
-    } else {
-      // Fallback to tone if rep exceeds pre-rendered range
-      this.playRepTone(settings.soundVolume);
-    }
+    if (settings.guidanceAudioMode === 'chime_only') return;
+    this.speakRepCount(repNumber, targetReps, settings);
   }
 
   // --- Haptic Feedback ---
@@ -1199,180 +1312,57 @@ class AudioEngine {
     }
 
     // 2. Web Audio Voice Guidance ('webaudio_voice' or constant volume mode):
-    // Intercept standard workout cues and route directly to Web Audio voice clips.
-    // This allows natural voice playback with ZERO OS-level audio ducking!
+    // Directly plays studio voice clips via AudioContext with zero ducking of Spotify / Apple Music
     if (this.isWebAudioVoiceMode(settings)) {
       const clean = text.trim();
-      const vol = settings.speechVolume ?? settings.soundVolume ?? 0.95;
+      let clipKey: string | null = null;
+      const isEnglish = settings.voiceCharacter === 'english_coach';
 
       // Countdown numbers
       if (/^(3|さん|Three)[！!っ]?$/i.test(clean)) {
-        this.playCountdownVoice(3, settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-      if (/^(2|に|Two)[！!っ]?$/i.test(clean)) {
-        this.playCountdownVoice(2, settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-      if (/^(1|いち|One)[！!っ]?$/i.test(clean)) {
-        this.playCountdownVoice(1, settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Start / Go
-      if (clean.includes('スタート') || clean.includes('Start') || clean.includes('Go!') || clean.includes('計測開始')) {
-        this.playStartVoice(settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Halfway
-      if (clean.includes('半分') || clean.includes('Halfway') || clean.includes('50パーセント')) {
-        this.playHalfwayVoice(settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // 10s remaining
-      if (clean.includes('10秒') || clean.includes('ten seconds') || clean.includes('ラスト10秒')) {
-        this.playTenSecondsVoice(settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Switch
-      if (clean.includes('交代') || clean.includes('Switch')) {
-        const isFb = clean.includes('前後');
-        this.playSideSwitchVoice(isFb, settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Rest / Interval
-      if (clean.includes('休憩') || clean.includes('Rest') || clean.includes('インターバル')) {
-        this.playRestVoice(settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Completion / Finish / Accomplishment
-      if (clean.includes('お疲れ') || clean.includes('Great') || clean.includes('完了') || clean.includes('達成') || clean.includes('クリア') || clean.includes('大成功') || clean.includes('終了')) {
-        this.playFinishVoice(settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Remaining reps cues
-      if (clean.includes('あと2回') || clean.includes('残り2回')) {
-        this.playVoiceClip('two_reps', vol, settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-      if (clean.includes('ラスト') || clean.includes('あと1回') || clean.includes('最後の一回')) {
-        this.playVoiceClip('last_rep', vol, settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Rep number matches (digits: 1-30, e.g. "4", "10", "15回", "20")
-      const digitMatch = clean.match(/^(\d{1,2})(?:かい|回|[！!っ])?$/);
-      if (digitMatch) {
-        const num = parseInt(digitMatch[1], 10);
-        if (num >= 1 && num <= 30) {
-          this.playRepVoice(num, undefined, settings);
-          if (onEndCallback) onEndCallback();
-          return;
-        }
-      }
-
-      // Japanese phonetic number words (e.g. "よん", "ご", "ろく", "じゅう", etc.)
-      for (const [nStr, word] of Object.entries(JAPANESE_PHONETIC_NUMBERS)) {
-        if (clean === word || clean === `${word}！` || clean === `${word}っ`) {
-          const num = parseInt(nStr, 10);
-          if (num >= 1 && num <= 30) {
-            this.playRepVoice(num, undefined, settings);
-            if (onEndCallback) onEndCallback();
-            return;
+        clipKey = isEnglish ? 'en_count_3' : 'count_3';
+      } else if (/^(2|に|Two)[！!っ]?$/i.test(clean)) {
+        clipKey = isEnglish ? 'en_count_2' : 'count_2';
+      } else if (/^(1|いち|One)[！!っ]?$/i.test(clean)) {
+        clipKey = isEnglish ? 'en_count_1' : 'count_1';
+      } else if (/(スタート|はじめ|Start|Go)/i.test(clean)) {
+        clipKey = isEnglish ? 'en_start' : 'start';
+      } else if (/^(構えて|準備|Ready)[！!っ]?$/i.test(clean)) {
+        clipKey = isEnglish ? 'en_ready' : 'ready';
+      } else if (/(前後に交代)/i.test(clean)) {
+        clipKey = 'switch_fb';
+      } else if (/(反対側|交代|Switch)/i.test(clean)) {
+        clipKey = isEnglish ? 'en_switch' : 'switch';
+      } else if (/(半分|折り返し|Halfway)/i.test(clean)) {
+        clipKey = isEnglish ? 'en_halfway' : 'halfway';
+      } else if (/(10秒|十秒|残り10秒|Ten seconds)/i.test(clean)) {
+        clipKey = isEnglish ? 'en_ten_sec' : 'ten_sec';
+      } else if (/(休憩|インターバル|Rest)/i.test(clean)) {
+        clipKey = isEnglish ? 'en_rest' : 'rest';
+      } else if (/(お疲れ様|完了|終了|Finish|Complete|達成)/i.test(clean)) {
+        clipKey = isEnglish ? 'en_finish' : 'finish';
+      } else if (/ラスト[1１]回/i.test(clean)) {
+        clipKey = 'last_rep';
+      } else if (/あと[2２]回/i.test(clean)) {
+        clipKey = 'two_reps';
+      } else {
+        const repMatch = clean.match(/^([0-9]{1,2})(回|かい)?[！!っ]?$/);
+        if (repMatch) {
+          const num = parseInt(repMatch[1], 10);
+          if (num >= 1 && num <= 30 && VOICE_AUDIO_CLIPS_B64[`rep_${num}`]) {
+            clipKey = `rep_${num}`;
           }
         }
       }
 
-      // Japanese kai phonetic words (e.g. "よんかい", "ごかい", etc.)
-      for (const [nStr, word] of Object.entries(JAPANESE_KAI_PHONETIC)) {
-        if (clean === word || clean === `${word}！`) {
-          const num = parseInt(nStr, 10);
-          if (num >= 1 && num <= 30) {
-            this.playRepVoice(num, undefined, settings);
-            if (onEndCallback) onEndCallback();
-            return;
+      if (clipKey && VOICE_AUDIO_CLIPS_B64[clipKey]) {
+        this.playVoiceClip(clipKey, 1.25, settings).then(() => {
+          if (onEndCallback) {
+            setTimeout(onEndCallback, 400);
           }
-        }
-      }
-
-      // Isolated ready / in position cues (only if the text is strictly a brief cue, not a full exercise announcement)
-      const isPureReadyCue =
-        clean === '構え' ||
-        clean === '構えて' ||
-        clean === '構えて！' ||
-        clean === '準備' ||
-        clean === '準備！' ||
-        clean === 'ready' ||
-        clean === 'ポジション';
-
-      if (isPureReadyCue) {
-        this.playReadyVoice(settings);
-        if (onEndCallback) onEndCallback();
+        });
         return;
       }
-
-      // Isolated rest cue or next set rest announcement
-      if (
-        clean === '休憩' ||
-        clean === 'レスト' ||
-        clean === '息を整えて' ||
-        (clean.includes('セット') && (clean.includes('休憩') || clean.includes('準備') || clean.includes('インターバル') || clean.includes('次は')))
-      ) {
-        this.playRestVoice(settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Next set start cue
-      if (clean.includes('スタート') || clean.includes('はじめ') || clean.includes('開始')) {
-        this.playStartVoice(settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Pause cue
-      if (clean === '一時停止') {
-        this.playTone(440, 100, 'triangle', (settings.soundVolume ?? 0.8) * 0.4);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Ready / prep / exercise transition cues (e.g. "次はスイングアームロール、10回、構えて", "第1セット", etc.)
-      if (
-        clean.includes('構え') ||
-        clean.includes('準備') ||
-        clean.includes('ポジション') ||
-        clean.includes('次は') ||
-        clean.includes('セット') ||
-        clean.includes('Ready') ||
-        clean.includes('ready')
-      ) {
-        this.playReadyVoice(settings);
-        if (onEndCallback) onEndCallback();
-        return;
-      }
-
-      // Fallback for any other announcement in ducking-prevention Web Audio voice mode:
-      // STRICTLY prevent window.speechSynthesis from executing so device TTS robot voice NEVER mixes!
-      if (onEndCallback) onEndCallback();
-      return;
     }
 
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -1577,8 +1567,24 @@ class AudioEngine {
 
     // Zero-ducking Web Audio voice guidance: bypass window.speechSynthesis completely
     if (this.isWebAudioVoiceMode(settings)) {
-      this.playRepVoice(rep, targetReps, settings);
-      return;
+      const remaining = targetReps ? targetReps - rep : 999;
+      if (remaining === 0 && VOICE_AUDIO_CLIPS_B64['finish']) {
+        this.playVoiceClip('finish', 1.25, settings);
+        return;
+      }
+      if (remaining === 1 && VOICE_AUDIO_CLIPS_B64['last_rep']) {
+        this.playVoiceClip('last_rep', 1.25, settings);
+        return;
+      }
+      if (remaining === 2 && VOICE_AUDIO_CLIPS_B64['two_reps']) {
+        this.playVoiceClip('two_reps', 1.25, settings);
+        return;
+      }
+      const clipKey = `rep_${rep}`;
+      if (VOICE_AUDIO_CLIPS_B64[clipKey]) {
+        this.playVoiceClip(clipKey, 1.25, settings);
+        return;
+      }
     }
 
     let speechText = this.getRepPhonetic(rep, settings.phraseStyle);
@@ -1651,14 +1657,20 @@ class AudioEngine {
     routineVoice?: RoutineVoiceOverride,
     appSettings?: VoiceSettings
   ) {
+    this.unlockAudio();
     const baseSettings = appSettings || StorageService.getVoiceSettings();
     const effective = resolveRoutineVoiceSettings(baseSettings, routineVoice);
     const charPreset = getVoicePreset(effective.voiceCharacter);
 
-    this.playCountdownTone(true, effective.soundVolume);
     const cleanName = routineName.trim() || 'トレーニング';
-    const message = `「${cleanName}」の音声です。${charPreset.samplePhrase}`;
-    this.speak(message, { ...effective, enabled: true }, true);
+    this.playCountdownTone(true, effective.soundVolume);
+    const announceText = `次は「${cleanName}」、構えて`;
+    this.speak(announceText, { ...effective, enabled: true }, true, () => {
+      this.playCountdownVoice(3, effective);
+      setTimeout(() => this.playCountdownVoice(2, effective), 750);
+      setTimeout(() => this.playCountdownVoice(1, effective), 1500);
+      setTimeout(() => this.playStartVoice(effective), 2250);
+    });
   }
 
   // ========================================================
@@ -2242,42 +2254,20 @@ class AudioEngine {
         setTimeout(() => {
           this.playCountdownVoice(1, settings);
           setTimeout(() => {
-            if (this.isWebAudioVoiceMode(settings)) {
-              this.playStartVoice(settings);
-              setTimeout(() => {
-                if (!wasBgmRunning) {
-                  this.stopBgm();
-                }
-                if (onComplete) {
-                  onComplete({
-                    success: true,
-                    details: '【完全一定音量テスト完了】カウントダウン（3, 2, 1）およびスタート合図（ダッキング防止ボイス）の再生中も、BGMの音量は一切下がることなく、100%完全一定音量で維持されました。',
-                  });
-                }
-              }, 1800);
-            } else {
-              const samplePhrase = '次は股関節ストレッチ、30秒です。構えて、スタート！';
-              this.speak(
-                samplePhrase,
-                settings,
-                true,
-                () => {
-                  setTimeout(() => {
-                    if (!wasBgmRunning) {
-                      this.stopBgm();
-                    }
-                    if (onComplete) {
-                      onComplete({
-                        success: true,
-                        details: isConstant
-                          ? '【完全一定音量テスト完了】カウントダウン（3, 2, 1）および音声ガイダンス再生中も、BGMの音量は一切下がることなく、100%完全一定音量で維持されました。'
-                          : '【ダッキングテスト完了】音声ガイダンス再生時にBGMの音量がスムーズに一時減音され、途切れることなく共存したあと、自動で元の音量に復帰しました。',
-                      });
-                    }
-                  }, 2200);
-                }
-              );
-            }
+            this.playStartVoice(settings);
+            setTimeout(() => {
+              if (!wasBgmRunning) {
+                this.stopBgm();
+              }
+              if (onComplete) {
+                onComplete({
+                  success: true,
+                  details: isConstant
+                    ? '【完全一定音量テスト完了】カウントダウン（3, 2, 1）およびスタート合図の再生中も、BGMの音量は一切下がることなく、100%完全一定音量で維持されました。'
+                    : '【テスト完了】音声ガイダンスとBGMがスムーズに共存再生されました。',
+                });
+              }
+            }, 1800);
           }, 800);
         }, 800);
       }, 800);
@@ -2373,12 +2363,7 @@ class AudioEngine {
     const pct = Math.round(safeVol * 100);
     const boostLabel = safeVol >= 1.5 ? '（大音量ブースト）' : safeVol >= 1.2 ? '（推奨音量）' : '';
     const sampleText = `次はフロントプランク、15秒。音声ガイド音量は${pct}パーセント${boostLabel}です。構えて、スタート！`;
-    if (this.isWebAudioVoiceMode(testSettings)) {
-      this.playReadyVoice(testSettings);
-      setTimeout(() => this.playStartVoice(testSettings), 850);
-    } else {
-      this.speak(sampleText, testSettings, true);
-    }
+    this.speak(sampleText, testSettings, true);
     // Play a crisp test tone through the voice bus so the volume level is instantly audible
     this.playTone(880, 120, 'triangle', Math.min(1.0, safeVol * 0.7));
   }

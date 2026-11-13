@@ -55,11 +55,12 @@ export const RoutineList: React.FC<RoutineListProps> = ({
   const [showSyncConfirm, setShowSyncConfirm] = useState(false);
 
   const handlePreviewRoutineVoice = (routine: CustomRoutine) => {
+    audioEngine.unlockAudio();
     setPlayingPreviewId(routine.id);
     audioEngine.previewRoutineVoice(routine.name, routine.voice, voiceSettings);
     setTimeout(() => {
       setPlayingPreviewId((curr) => (curr === routine.id ? null : curr));
-    }, 2800);
+    }, 3200);
   };
 
   const confirmDelete = () => {
@@ -385,7 +386,10 @@ export const RoutineList: React.FC<RoutineListProps> = ({
                 {/* Primary Start CTA */}
                 <button
                   type="button"
-                  onClick={() => onStartRoutine(routine)}
+                  onClick={() => {
+                    audioEngine.unlockAudio();
+                    onStartRoutine(routine);
+                  }}
                   className="w-full h-11 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center shadow-md shadow-emerald-500/20 active:scale-98 transition-transform"
                 >
                   <Play className="w-4 h-4 mr-1.5 fill-current" />

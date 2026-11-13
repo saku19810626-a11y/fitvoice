@@ -219,6 +219,19 @@ export class CloudSyncService {
         }
       }
 
+      // If syncKey is 'fit-main', also check 'fit-g50ecb' in case PC was using it, and pick the newer one
+      if (syncKey === 'fit-main') {
+        try {
+          const gDoc = await getDoc(doc(db, 'sync_routines', 'fit-g50ecb'));
+          if (gDoc.exists()) {
+            const gData = gDoc.data();
+            if (gData && Array.isArray(gData.routines) && (!data || (gData.updatedAt || 0) > (data.updatedAt || 0))) {
+              data = gData;
+            }
+          }
+        } catch {}
+      }
+
       if (data && Array.isArray(data.routines) && data.routines.length > 0) {
         const routines: CustomRoutine[] = data.routines;
         const updatedAt: number = data.updatedAt || Date.now();
@@ -258,6 +271,18 @@ export class CloudSyncService {
         updatedAt: now,
       });
       await setDoc(syncDocRef, payload, { merge: false });
+
+      // CRITICAL: Always mirror to 'fit-main' so that smartphones opening via plain URL without ?syncKey=
+      // will also immediately receive the user's latest routines!
+      if (syncKey !== 'fit-main') {
+        try {
+          const mainDocRef = doc(db, 'sync_routines', 'fit-main');
+          await setDoc(mainDocRef, { ...payload, syncKey: 'fit-main' }, { merge: false });
+        } catch (mirrorErr) {
+          console.warn('Mirroring to fit-main warning:', mirrorErr);
+        }
+      }
+
       localStorage.setItem(LAST_SYNC_TS_STORAGE, String(now));
       StorageService.setLastLocalEditTime(now);
       return true;

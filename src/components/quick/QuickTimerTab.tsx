@@ -30,6 +30,7 @@ import { StorageService } from '../../utils/storage';
 import { TimePickerModal } from '../common/TimePickerModal';
 import { RepsPickerModal } from '../common/RepsPickerModal';
 import { QuickTimerVoiceModal } from './QuickTimerVoiceModal';
+import { MusicVolumeBalanceModal } from '../common/MusicVolumeBalanceModal';
 
 interface QuickTimerTabProps {
   voiceSettings: VoiceSettings;
@@ -45,6 +46,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   const [subMode, setSubMode] = useState<'time' | 'reps'>('time');
   const [localVoiceSettings, setLocalVoiceSettings] = useState<VoiceSettings>(voiceSettings);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
+  const [isVolumeBalanceModalOpen, setIsVolumeBalanceModalOpen] = useState(false);
 
   useEffect(() => {
     setLocalVoiceSettings(voiceSettings);
@@ -121,6 +123,8 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   // Time Mode Logic
   // ==========================================
   const startTimer = () => {
+    audioEngine.configureAudioSession();
+    audioEngine.unlockAudio();
     // If resuming from pause:
     if (timerPhase !== 'idle' && !isTimerRunning) {
       setIsTimerRunning(true);
@@ -144,10 +148,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
       if (!localVoiceSettings.enabled || localVoiceSettings.guidanceAudioMode === 'chime_only') {
         setRemainingSeconds(prepSeconds);
         isAnnouncingPrepRef.current = false;
-      } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-        setRemainingSeconds(prepSeconds);
-        isAnnouncingPrepRef.current = false;
-        audioEngine.playReadyVoice(localVoiceSettings);
       } else {
         const setNotice = setsCount > 1 ? `第${currentSet}セット` : '';
         const prepCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'prep', {
@@ -156,12 +156,17 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
           detail: `${targetSeconds}秒`,
         });
         const speechSec = audioEngine.estimateSpeechDurationSeconds(prepCall, localVoiceSettings);
-        const minPrepSec = Math.ceil(speechSec) + 3;
+        const minPrepSec = Math.ceil(speechSec) + 2;
         const effectivePrep = Math.max(prepSeconds, minPrepSec);
         setRemainingSeconds(effectivePrep);
 
         isAnnouncingPrepRef.current = true;
+        const safetyTimer = setTimeout(() => {
+          isAnnouncingPrepRef.current = false;
+        }, (Math.ceil(speechSec) + 3) * 1000);
+
         audioEngine.speak(prepCall, localVoiceSettings, true, () => {
+          clearTimeout(safetyTimer);
           isAnnouncingPrepRef.current = false;
         });
       }
@@ -173,8 +178,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
       }
       if (!localVoiceSettings.enabled || localVoiceSettings.guidanceAudioMode === 'chime_only') {
         // Tone only
-      } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-        audioEngine.playStartVoice(localVoiceSettings);
       } else {
         const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
         audioEngine.speak(startCall, localVoiceSettings, true);
@@ -187,8 +190,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
     audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume, 0);
     if (localVoiceSettings.guidanceAudioMode === 'chime_only') {
       // tone only
-    } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-      audioEngine.playStartVoice(localVoiceSettings);
     } else {
       const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
       audioEngine.speak(startCall, localVoiceSettings, true);
@@ -199,11 +200,10 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   };
 
   const pauseTimer = () => {
+    audioEngine.unlockAudio();
     setIsTimerRunning(false);
     audioEngine.stopBgm();
     if (localVoiceSettings.guidanceAudioMode === 'chime_only') {
-      audioEngine.playTone(440, 100, 'triangle', localVoiceSettings.soundVolume * 0.4);
-    } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
       audioEngine.playTone(440, 100, 'triangle', localVoiceSettings.soundVolume * 0.4);
     } else {
       audioEngine.speak('一時停止', localVoiceSettings);
@@ -246,8 +246,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             if (localVoiceSettings.enabled && localVoiceSettings.announceMilestones) {
               if (localVoiceSettings.guidanceAudioMode === 'chime_only') {
                 // Beep tone only
-              } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-                audioEngine.playCountdownVoice(next, localVoiceSettings);
               } else {
                 const countCall = getCountdownPhrase(localVoiceSettings.voiceCharacter, next);
                 audioEngine.speak(countCall, localVoiceSettings, true);
@@ -260,8 +258,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             }
             if (!localVoiceSettings.enabled || localVoiceSettings.guidanceAudioMode === 'chime_only') {
               // Tone only
-            } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-              audioEngine.playStartVoice(localVoiceSettings);
             } else {
               const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
               audioEngine.speak(startCall, localVoiceSettings, true);
@@ -297,9 +293,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
               setTimerPhase('prep');
               if (!localVoiceSettings.enabled || localVoiceSettings.guidanceAudioMode === 'chime_only') {
                 return prepSeconds;
-              } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-                audioEngine.playReadyVoice(localVoiceSettings);
-                return prepSeconds;
               } else {
                 const setNotice = `第${nextSetNum}セット`;
                 const prepCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'prep', {
@@ -316,8 +309,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
               }
               if (!localVoiceSettings.enabled || localVoiceSettings.guidanceAudioMode === 'chime_only') {
                 // Tone only
-              } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-                audioEngine.playStartVoice(localVoiceSettings);
               } else {
                 audioEngine.speak(`第 ${nextSetNum} セット、スタート！`, localVoiceSettings);
               }
@@ -336,8 +327,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
               setTimeout(() => {
                 audioEngine.playTone(1046.5, 140, 'sine', localVoiceSettings.soundVolume * 0.45);
               }, 90);
-            } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-              audioEngine.playHalfwayVoice(localVoiceSettings);
             } else {
               const halfCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'half');
               audioEngine.speak(halfCall, localVoiceSettings, false);
@@ -351,8 +340,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
           if (localVoiceSettings.enabled && localVoiceSettings.announceMilestones) {
             if (localVoiceSettings.guidanceAudioMode === 'chime_only') {
               audioEngine.playTone(659.25, 120, 'triangle', localVoiceSettings.soundVolume * 0.4);
-            } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-              audioEngine.playTenSecondsVoice(localVoiceSettings);
             } else {
               const tenCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'tenSec');
               audioEngine.speak(tenCall, localVoiceSettings, false);
@@ -368,8 +355,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
           if (localVoiceSettings.enabled && localVoiceSettings.announceMilestones) {
             if (localVoiceSettings.guidanceAudioMode === 'chime_only') {
               // Beep tone only
-            } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-              audioEngine.playCountdownVoice(next, localVoiceSettings);
             } else {
               const countCall = getCountdownPhrase(localVoiceSettings.voiceCharacter, next);
               audioEngine.speak(countCall, localVoiceSettings, true);
@@ -390,8 +375,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
               setTimeout(() => {
                 audioEngine.playTone(1046.5, 180, 'sine', localVoiceSettings.soundVolume * 0.5);
               }, 110);
-            } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-              audioEngine.playSideSwitchVoice(sideType === 'front_back', localVoiceSettings);
             } else {
               const sideWord = sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
               const switchCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
@@ -405,8 +388,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
                 if (localVoiceSettings.soundEffects !== false) {
                   audioEngine.playCountdownTone(true, localVoiceSettings.soundVolume, 0);
                 }
-              } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-                audioEngine.playStartVoice(localVoiceSettings);
               } else {
                 const startCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'start');
                 audioEngine.speak(startCall, localVoiceSettings);
@@ -425,8 +406,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
               if (localVoiceSettings.soundEffects !== false) {
                 audioEngine.playTone(523.25, 180, 'triangle', localVoiceSettings.soundVolume * 0.45);
               }
-            } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-              audioEngine.playRestVoice(localVoiceSettings);
             } else {
               const targetNotice = `次は第 ${currentSet + 1} セット`;
               const restCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'rest', {
@@ -442,8 +421,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             setTimerPhase('idle');
             if (!localVoiceSettings.enabled || localVoiceSettings.guidanceAudioMode === 'chime_only') {
               // Tone only
-            } else if (audioEngine.isWebAudioVoiceMode(localVoiceSettings)) {
-              audioEngine.playFinishVoice(localVoiceSettings);
             } else {
               const completeCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'completed', { routineName: 'クイックタイマー' });
               audioEngine.speak(completeCall, localVoiceSettings);
@@ -723,6 +700,20 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
                       <span>OFF</span>
                     </>
                   )}
+                </button>
+
+                {/* Smartphone Music & Voice Volume Balance Button */}
+                <button
+                  type="button"
+                  onClick={() => setIsVolumeBalanceModalOpen(true)}
+                  className="h-8 px-2 sm:px-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm"
+                  title="スマートフォン音楽・音声音量バランス調整 (Spotify/Apple Music対応)"
+                >
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="font-mono text-[11px] text-emerald-300 font-bold">
+                    {Math.round((localVoiceSettings.speechVolume ?? 1.2) * 100)}%
+                  </span>
+                  <span className="hidden sm:inline text-[11px]">音量</span>
                 </button>
 
                 <button
@@ -1298,6 +1289,14 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
         onClose={() => setIsVoiceModalOpen(false)}
         settings={localVoiceSettings}
         onUpdateSettings={updateVoiceSettings}
+      />
+
+      {/* Smartphone Music & Voice Volume Balance Modal (Spotify/Apple Music 対応) */}
+      <MusicVolumeBalanceModal
+        isOpen={isVolumeBalanceModalOpen}
+        onClose={() => setIsVolumeBalanceModalOpen(false)}
+        voiceSettings={localVoiceSettings}
+        onUpdateVoiceSettings={updateVoiceSettings}
       />
     </div>
   );

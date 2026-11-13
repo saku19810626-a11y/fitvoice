@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, VolumeX, Sparkles, Smartphone, WifiOff, Download } from 'lucide-react';
+import { Volume2, VolumeX, Sparkles, Smartphone, WifiOff, Download, Sliders } from 'lucide-react';
 import { VoiceSettings } from '../types';
 import { audioEngine } from '../utils/audioEngine';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -10,6 +10,7 @@ interface HeaderProps {
   onOpenQuickTimer: () => void;
   onOpenSharePhone: () => void;
   onOpenSmartphoneVoiceGuide?: () => void;
+  onOpenVolumeModal?: () => void;
   isCloudConnected?: boolean;
 }
 
@@ -19,6 +20,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenQuickTimer,
   onOpenSharePhone,
   onOpenSmartphoneVoiceGuide,
+  onOpenVolumeModal,
   isCloudConnected = true,
 }) => {
   const { isOffline, isInstallable, install } = usePWAInstall();
@@ -133,6 +135,21 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="hidden md:inline text-[11px]">スマホ</span>
         </button>
 
+        {/* Music & Voice Volume Balance Modal Button (Spotify/Apple Music 対応) */}
+        {onOpenVolumeModal && (
+          <button
+            onClick={onOpenVolumeModal}
+            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700/80 transition-colors flex items-center gap-1 text-xs active:scale-95"
+            title="スマートフォン音楽・音声ガイドの音量バランス調整 (Spotify/Apple Music対応)"
+          >
+            <Sliders className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="font-mono text-[10px] sm:text-[11px] font-bold text-emerald-300">
+              {Math.round((voiceSettings.speechVolume ?? 1.2) * 100)}%
+            </span>
+            <span className="hidden lg:inline text-[10px] text-slate-300 font-medium">音量</span>
+          </button>
+        )}
+
         {/* Voice On/Off Toggle Button */}
         <button
           onClick={toggleVoice}
@@ -145,11 +162,6 @@ export const Header: React.FC<HeaderProps> = ({
           aria-label="音声切り替え"
         >
           {voiceSettings.enabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-          {voiceSettings.enabled && (
-            <span className="hidden sm:inline font-mono text-[10px] font-bold text-emerald-300">
-              {Math.round((voiceSettings.speechVolume ?? 1.2) * 100)}%
-            </span>
-          )}
         </button>
       </div>
     </header>

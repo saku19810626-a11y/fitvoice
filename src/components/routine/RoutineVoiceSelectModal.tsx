@@ -125,6 +125,7 @@ export const RoutineVoiceSelectModal: React.FC<RoutineVoiceSelectModalProps> = (
   };
 
   const handlePlayTest = (charId = selectedCharacter, rate = speechRate, pitch = speechPitch) => {
+    audioEngine.unlockAudio();
     setIsPlayingTest(true);
     const testOverride: RoutineVoiceOverride = {
       useCustomVoice: true,

@@ -41,7 +41,8 @@ export const SmartphoneVoiceGuideModal: React.FC<SmartphoneVoiceGuideModalProps>
       setTestedPhrases((prev) => [...prev, phraseKey]);
     }
 
-    // Play tone chime first to unlock AudioContext on iOS/Android
+    // Synchronously unlock AudioContext on user gesture
+    audioEngine.unlockAudio();
     audioEngine.playCountdownTone(true, voiceSettings.soundVolume);
 
     audioEngine.speak(

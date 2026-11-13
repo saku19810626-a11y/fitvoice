@@ -28,6 +28,7 @@ import {
   Radio,
   Pause,
   Info,
+  Sliders,
 } from 'lucide-react';
 import { VoiceSettings, PhraseStyle, CustomRoutine, BgmMode } from '../../types';
 import {
@@ -41,6 +42,7 @@ import {
   CODEBASE_CONTENT_VERSION,
 } from '../../utils/storage';
 import { CloudSyncService } from '../../utils/firebaseSync';
+import { MusicVolumeBalanceModal } from '../common/MusicVolumeBalanceModal';
 
 interface SettingsTabProps {
   settings: VoiceSettings;
@@ -49,6 +51,7 @@ interface SettingsTabProps {
   onForceUpdateToLatest?: () => Promise<void>;
   onOpenSharePhone?: () => void;
   onOpenSmartphoneVoiceGuide?: () => void;
+  onOpenVolumeModal?: () => void;
   syncKey?: string;
   onUpdateSyncKey?: (newKey: string) => void;
   routines?: CustomRoutine[];
@@ -62,11 +65,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onForceUpdateToLatest,
   onOpenSharePhone,
   onOpenSmartphoneVoiceGuide,
+  onOpenVolumeModal,
   syncKey = 'fit-main',
   onUpdateSyncKey,
   routines = [],
   onRoutinesSynced,
 }) => {
+  const [isVolumeBalanceModalOpen, setIsVolumeBalanceModalOpen] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [isPlayingTest, setIsPlayingTest] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -281,24 +286,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const handleTestVoice = (customSettings?: VoiceSettings, customSample?: string) => {
+    audioEngine.unlockAudio();
     setIsPlayingTest(true);
     const target = customSettings || settings;
-    if (target.guidanceAudioMode === 'webaudio_voice' || audioEngine.isWebAudioVoiceMode(target)) {
-      audioEngine.playCountdownVoice(3, target);
-      setTimeout(() => audioEngine.playCountdownVoice(2, target), 650);
-      setTimeout(() => audioEngine.playCountdownVoice(1, target), 1300);
-      setTimeout(() => audioEngine.playStartVoice(target), 1950);
-      setTimeout(() => audioEngine.playRepVoice(1, 10, target), 2600);
-      setTimeout(() => audioEngine.playRepVoice(2, 10, target), 3250);
-      setTimeout(() => audioEngine.playFinishVoice(target), 3900);
-      setTimeout(() => setIsPlayingTest(false), 4600);
-    } else {
-      const sample =
-        customSample ||
-        '次は股関節ストレッチ、30秒です。構えて、スタート！ 半分経過。残り10秒。お疲れ様でした！';
-      audioEngine.speak(sample, target);
-      setTimeout(() => setIsPlayingTest(false), 3500);
-    }
+    const sample =
+      customSample ||
+      '次は股関節ストレッチ、30秒です。構えて、3、2、1、スタート！ 半分経過。残り10秒。お疲れ様でした！';
+    audioEngine.speak(sample, target, true, () => {
+      setIsPlayingTest(false);
+    });
+    setTimeout(() => setIsPlayingTest(false), 4500);
   };
 
   const handleConfirmReset = () => {
@@ -331,15 +328,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             type="button"
             onClick={() => {
               audioEngine.playCountdownTone(true, settings.soundVolume);
-              if (audioEngine.isWebAudioVoiceMode(settings)) {
-                audioEngine.playReadyVoice(settings);
-                setTimeout(() => audioEngine.playStartVoice(settings), 800);
-              } else {
-                audioEngine.speak(
-                  'スマホでの音声ガイダンスが有効です。画面を見ずに声のカウントと指示に合わせてトレーニングできます。',
-                  { ...settings, enabled: true }
-                );
-              }
+              audioEngine.speak(
+                '次はフロントプランク、30秒です。構えて、3、2、1、スタート！ スマホ音声ガイダンスは正常に動作しています。',
+                { ...settings, enabled: true },
+                true
+              );
             }}
             className="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-md"
           >
@@ -631,6 +624,36 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Smartphone Music & Voice Volume Balance Quick Card */}
+        <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-950/50 via-slate-900 to-indigo-950/50 border border-emerald-500/40 shadow-lg flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/30">
+              <Sliders className="w-5 h-5 text-emerald-400" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-white flex items-center gap-1.5 truncate">
+                <span>Spotify・音楽再生時の音量バランス設定</span>
+                <span className="text-[10px] font-mono font-bold text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded border border-emerald-500/30 shrink-0">
+                  {Math.round((settings.speechVolume ?? 1.2) * 100)}%
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400 truncate">
+                スマホ音楽と音声ガイド・効果音・自動減音（ダッキング）の調整
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenVolumeModal) onOpenVolumeModal();
+              else setIsVolumeBalanceModalOpen(true);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shrink-0 active:scale-95 transition-all shadow-md flex items-center gap-1"
+          >
+            <span>調整画面</span>
+          </button>
         </div>
 
         {/* Voice Volume & Boost Slider & Quick Presets (20% - 200%) */}
@@ -990,16 +1013,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>Web Audioボイスガイダンス（音楽の音量変動ゼロ・推奨）</span>
+                    <span>高音質ボイスガイダンス（統一音声・音楽音量変動ゼロ・推奨）</span>
                   </span>
                   {(settings.guidanceAudioMode === 'webaudio_voice' || !settings.guidanceAudioMode) && (
                     <span className="text-[9px] bg-emerald-500/30 text-emerald-300 font-bold px-2 py-0.5 rounded-md">
-                      推奨・一定音量
+                      推奨・統一音声
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed pl-6">
-                  カウント（3・2・1）、スタート合図、半分経過、残り10秒、左右交代、休憩案内、達成音まで、Web Audio API経由のクリアボイスで発音します。スマートフォンでSpotifyやApple Music等の音楽を流しながらでも、音楽の音量が上がったり下がったりせず完全一定音量でスムーズに流れます。
+                  種目名（20種および自作種目）、構え、カウント（3・2・1）、スタート合図、半分経過、残り10秒、左右交代、休憩案内、達成音まで、設定したキャラクターの同じ音声で統一して発音します。スマートフォンでSpotifyやApple Music等の音楽を流しながらでも、音楽の音量が下がることなく完全一定音量でスムーズに流れます。
                 </p>
               </button>
 
@@ -1513,6 +1536,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* Music & Voice Volume Balance Modal */}
+      <MusicVolumeBalanceModal
+        isOpen={isVolumeBalanceModalOpen}
+        onClose={() => setIsVolumeBalanceModalOpen(false)}
+        voiceSettings={settings}
+        onUpdateVoiceSettings={onUpdateSettings}
+      />
     </div>
   );
 };

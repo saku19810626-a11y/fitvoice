@@ -54,8 +54,8 @@ export const SharePhoneModal: React.FC<SharePhoneModalProps> = ({
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadMsg, setDownloadMsg] = useState<string | null>(null);
 
-  // URL Mode: 'preview' is the public shared URL (recommended for iPhone Home Screen without dev session cookies), 'dev' is ais-dev
-  const [urlMode, setUrlMode] = useState<'preview' | 'dev'>('preview');
+  // URL Mode: 'dev' is the active running instance, 'preview' is public shared
+  const [urlMode, setUrlMode] = useState<'dev' | 'preview'>('dev');
 
   const activeBaseUrl = urlMode === 'preview' ? PREVIEW_APP_URL : getLiveAppUrl();
   const pairedUrl = `${activeBaseUrl}?syncKey=${encodeURIComponent(syncKey)}`;
@@ -212,6 +212,17 @@ export const SharePhoneModal: React.FC<SharePhoneModalProps> = ({
                 <div className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                   <span>PCのQRコードを使わずにスマホに入れる方法</span>
+                </div>
+
+                {/* Data Sync Info Card */}
+                <div className="bg-indigo-950/40 border border-indigo-500/30 rounded-2xl p-3.5 space-y-1.5 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-indigo-300">
+                    <Info className="w-4 h-4 text-indigo-400 shrink-0" />
+                    <span>PCの最新データを確実にスマホで開くポイント</span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    スマホで開く際は、ブラウザ上部のアドレスバーのURLではなく、下の<strong>「URLコピー」ボタン</strong>でコピーした専用URL（同期コード付き）をご利用ください。PCで変更した最新メニュー（セット数・秒数など）がスマホへ自動同期されます。
+                  </p>
                 </div>
 
                 {/* Step 1: Copy URL & Send to Phone */}
