@@ -424,6 +424,33 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </div>
         )}
 
+        {/* Active Voice Engine Notice */}
+        <div
+          className={`rounded-2xl p-3.5 border text-xs space-y-1 ${
+            settings.guidanceAudioMode !== 'tts_speech' && settings.guidanceAudioMode !== 'chime_only'
+              ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-100'
+              : 'bg-slate-950/60 border-slate-800 text-slate-300'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold flex items-center gap-1.5 text-emerald-300">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                {settings.guidanceAudioMode === 'chime_only'
+                  ? '現在の音声方式：電子チャイム音のみ'
+                  : settings.guidanceAudioMode === 'tts_speech'
+                  ? '現在の音声方式：端末合成音声（TTS）'
+                  : '現在の音声方式：統一スタジオボイス（1種類・ダッキングゼロ）'}
+              </span>
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-300 leading-relaxed">
+            {settings.guidanceAudioMode === 'tts_speech'
+              ? '端末内蔵TTSを使用中のため、iPhoneでは音楽のダッキングや声質の変化が発生する場合があります。下の「統一スタジオボイス」への切り替えを推奨します。'
+              : '種目名・セット数・秒数・回数・カウントダウンすべてを同一のスタジオ音声1種類でWeb Audio再生します。iPhone（iOS）やPCでも声が切り替わらず、Spotify/Apple Musicの音量も一切下がりません。'}
+          </p>
+        </div>
+
         {/* 1. Voice Tone Selection (Simple 3 options: Standard, Male, Female) */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -1013,7 +1040,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-xs font-bold text-white flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>高音質ボイスガイダンス（統一音声・音楽音量変動ゼロ・推奨）</span>
+                    <span>統一スタジオボイス（1種類・音楽音量変動ゼロ・推奨）</span>
                   </span>
                   {(settings.guidanceAudioMode === 'webaudio_voice' || !settings.guidanceAudioMode) && (
                     <span className="text-[9px] bg-emerald-500/30 text-emerald-300 font-bold px-2 py-0.5 rounded-md">
@@ -1022,7 +1049,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   )}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed pl-6">
-                  種目名（20種および自作種目）、構え、カウント（3・2・1）、スタート合図、半分経過、残り10秒、左右交代、休憩案内、達成音まで、設定したキャラクターの同じ音声で統一して発音します。スマートフォンでSpotifyやApple Music等の音楽を流しながらでも、音楽の音量が下がることなく完全一定音量でスムーズに流れます。
+                  種目名（全20種および自作種目）、セット数、秒数・回数、カウント（3・2・1）、左右交代、休憩案内まで<strong>すべて同一の音声1種類</strong>で再生します。端末の合成音声（TTS）を一切使わないため、iPhone（iOS）でも声が変わらず、SpotifyやApple Musicの音量も絶対に下がりません。
                 </p>
               </button>
 
@@ -1385,7 +1412,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-white">アプリバージョン</span>
               <span className="text-[10px] bg-emerald-500/20 text-emerald-400 font-mono font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
-                v3.4.5 (最新20種目クラウド同期整合保証版)
+                v3.6 (1種類統一ボイス＆iOSダッキング完全ゼロ版)
               </span>
             </div>
             <p className="text-[11px] text-slate-300 leading-relaxed pt-1">

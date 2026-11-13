@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Send,
   AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 import { CustomRoutine } from '../../types';
 import {
@@ -35,6 +36,7 @@ interface SharePhoneModalProps {
   onUpdateSyncKey?: (newKey: string) => void;
   routines: CustomRoutine[];
   onRoutinesSynced?: (routines: CustomRoutine[]) => void;
+  onForceUpdateToLatest?: () => Promise<void>;
 }
 
 export const SharePhoneModal: React.FC<SharePhoneModalProps> = ({
@@ -44,9 +46,11 @@ export const SharePhoneModal: React.FC<SharePhoneModalProps> = ({
   onUpdateSyncKey,
   routines,
   onRoutinesSynced,
+  onForceUpdateToLatest,
 }) => {
   const [modalTab, setModalTab] = useState<'app_install' | 'qr_code'>('app_install');
   const [copied, setCopied] = useState(false);
+  const [isUpdatingCode, setIsUpdatingCode] = useState(false);
   const [isEditingKey, setIsEditingKey] = useState(false);
   const [inputKey, setInputKey] = useState(syncKey);
   const [isUploading, setIsUploading] = useState(false);
@@ -214,15 +218,36 @@ export const SharePhoneModal: React.FC<SharePhoneModalProps> = ({
                   <span>PCのQRコードを使わずにスマホに入れる方法</span>
                 </div>
 
-                {/* Data Sync Info Card */}
-                <div className="bg-indigo-950/40 border border-indigo-500/30 rounded-2xl p-3.5 space-y-1.5 text-xs">
+                {/* Data Sync & Version Update Info Card */}
+                <div className="bg-indigo-950/40 border border-indigo-500/30 rounded-2xl p-3.5 space-y-2 text-xs">
                   <div className="flex items-center gap-1.5 font-bold text-indigo-300">
                     <Info className="w-4 h-4 text-indigo-400 shrink-0" />
-                    <span>PCの最新データを確実にスマホで開くポイント</span>
+                    <span>最新版 (v3.6) を確実にスマホへ引き継ぐポイント</span>
                   </div>
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
-                    スマホで開く際は、ブラウザ上部のアドレスバーのURLではなく、下の<strong>「URLコピー」ボタン</strong>でコピーした専用URL（同期コード付き）をご利用ください。PCで変更した最新メニュー（セット数・秒数など）がスマホへ自動同期されます。
-                  </p>
+                  <ul className="text-[11px] text-slate-300 space-y-1.5 leading-relaxed list-disc list-inside">
+                    <li>
+                      <strong className="text-white">URLの違いに注意：</strong>
+                      修正直後の最新版は <strong className="text-emerald-400 font-mono">開発用URL (ais-dev-...)</strong> に即時反映されます。公開共有URL (<span className="font-mono">ais-pre-...</span>) は、AI Studio右上の共有/再公開を行わないと古いプログラムのままになります。
+                    </li>
+                    <li>
+                      <strong className="text-white">ホーム画面アイコンのキャッシュ：</strong>
+                      iPhoneのホーム画面に追加済みのアイコンは古いプログラムを保持するため、ヘッダー右上に <strong className="text-emerald-400 font-mono">v3.6</strong> と表示されていない場合は下のボタンでキャッシュを消去してください。
+                    </li>
+                  </ul>
+                  {onForceUpdateToLatest && (
+                    <button
+                      type="button"
+                      disabled={isUpdatingCode}
+                      onClick={async () => {
+                        setIsUpdatingCode(true);
+                        await onForceUpdateToLatest();
+                      }}
+                      className="w-full mt-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingCode ? 'animate-spin' : ''}`} />
+                      <span>{isUpdatingCode ? '更新中…' : 'この端末のキャッシュを消去して最新版 (v3.6) を読み込む'}</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Step 1: Copy URL & Send to Phone */}

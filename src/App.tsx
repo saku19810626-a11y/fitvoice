@@ -77,6 +77,13 @@ export default function App() {
     };
   }, [syncKey]);
 
+  // Preload all routine & exercise names into single-voice Web Audio buffers for 0ms playback
+  useEffect(() => {
+    if (routines && routines.length > 0) {
+      audioEngine.preloadRoutineVoices(routines);
+    }
+  }, [routines]);
+
   // Start background music at constant steady volume on FITVOICE launch (if not off)
   useEffect(() => {
     const settings = StorageService.getVoiceSettings();
@@ -255,11 +262,9 @@ export default function App() {
 
   const handleForceUpdateToLatest = async () => {
     try {
-      // 1. Mark pending code refresh and clear cache version so boot cleanly merges latest code
+      // Unregister service workers and clear browser caches so the latest app code loads cleanly
+      // without wiping user-customized sets, reps, or durations
       if (typeof window !== 'undefined') {
-        localStorage.setItem('fitvoice_pending_code_refresh', '1');
-        localStorage.removeItem('fitvoice_content_version');
-
         if ('serviceWorker' in navigator) {
           const registrations = await navigator.serviceWorker.getRegistrations();
           for (const reg of registrations) {
@@ -274,7 +279,7 @@ export default function App() {
         }
       }
 
-      setToastMessage('最新プログラムに更新しました！再読み込み中…');
+      setToastMessage('最新プログラム(v3.6)に更新しました！再読み込み中…');
 
       // 2. Force browser to reload with cache buster
       setTimeout(() => {
@@ -388,6 +393,7 @@ export default function App() {
           setRoutines(synced);
           StorageService.saveRoutines(synced, false);
         }}
+        onForceUpdateToLatest={handleForceUpdateToLatest}
       />
 
       {/* Smartphone Music & Voice Volume Balance Modal (Spotify/Apple Music 対応) */}

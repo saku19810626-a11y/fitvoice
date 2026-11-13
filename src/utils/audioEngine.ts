@@ -564,14 +564,17 @@ class AudioEngine {
       if (ctx.state === 'suspended') {
         await ctx.resume().catch(() => {});
       }
-      const essentialKeys = [
-        'ready', 'start', 'count_3', 'count_2', 'count_1',
+      const priorityKeys = [
+        'ready', 'start', 'next_is', 'count_5', 'count_4', 'count_3', 'count_2', 'count_1',
         'rest', 'switch', 'switch_fb', 'halfway', 'ten_sec',
-        'finish', 'two_reps', 'last_rep',
+        'finish', 'completed', 'two_reps', 'last_rep', 'pause', 'resume',
+        'set_1', 'set_2', 'set_3', 'set_4',
+        'sec_10', 'sec_15', 'sec_20', 'sec_30',
         'en_ready', 'en_start', 'en_count_3', 'en_count_2', 'en_count_1',
         'en_rest', 'en_switch', 'en_halfway', 'en_ten_sec', 'en_finish'
       ];
-      for (const key of essentialKeys) {
+      const allKeys = [...new Set([...priorityKeys, ...Object.keys(VOICE_AUDIO_CLIPS_B64)])];
+      for (const key of allKeys) {
         if (this.voiceClipBuffers.has(key)) continue;
         const b64 = VOICE_AUDIO_CLIPS_B64[key];
         if (!b64) continue;
@@ -815,11 +818,14 @@ class AudioEngine {
 
   // --- Web Audio Voice Clip Playback (Zero-Ducking of Spotify/Apple Music) ---
   private voiceClipBuffers: Map<string, AudioBuffer> = new Map();
+  private pendingDynamicFetches: Map<string, Promise<AudioBuffer | null>> = new Map();
   private activeVoiceClipSources: Set<AudioBufferSourceNode> = new Set();
+  private speechSeqId = 0;
+  private speechEndTimers: Set<number> = new Set();
 
   /**
    * Returns true if current settings use Web Audio Voice Guidance.
-   * Both 'webaudio_voice' and constant volume mode (with ducking disabled) route via this zero-ducking voice engine.
+   * All modes except explicit 'tts_speech' route strictly via the unified single-voice Web Audio engine.
    */
   public isWebAudioVoiceMode(settings?: VoiceSettings): boolean {
     if (!settings) return true;
@@ -828,7 +834,7 @@ class AudioEngine {
     }
     // Web Audio Voice Guidance ('webaudio_voice', 'chime_only', or default):
     // Plays studio voice clips directly through AudioContext (ambient audio session)
-    // with 100% identical voice and ZERO ducking of Spotify / Apple Music on smartphones.
+    // with ONE single identical voice across all devices and ZERO ducking of Spotify / Apple Music.
     return true;
   }
 
@@ -836,6 +842,14 @@ class AudioEngine {
    * Immediately stops and disconnects all currently playing Web Audio voice clips.
    */
   public stopAllVoiceClips() {
+    this.speechSeqId++;
+    this.speechEndTimers.forEach((id) => {
+      try {
+        window.clearTimeout(id);
+      } catch {}
+    });
+    this.speechEndTimers.clear();
+
     this.activeVoiceClipSources.forEach((source) => {
       try {
         source.stop();
@@ -843,6 +857,511 @@ class AudioEngine {
       } catch {}
     });
     this.activeVoiceClipSources.clear();
+  }
+
+  /**
+   * Decodes a pre-bundled studio clip from VOICE_AUDIO_CLIPS_B64 and caches the AudioBuffer.
+   */
+  private async getClipBuffer(clipId: string): Promise<AudioBuffer | null> {
+    const existing = this.voiceClipBuffers.get(clipId);
+    if (existing) return existing;
+
+    const b64 = VOICE_AUDIO_CLIPS_B64[clipId];
+    if (!b64) return null;
+
+    try {
+      const ctx = this.getAudioContext();
+      const binary = atob(b64);
+      const len = binary.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const buffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+      this.voiceClipBuffers.set(clipId, buffer);
+      return buffer;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Fetches and caches a dynamic phrase in the EXACT SAME single studio voice via /api/tts.
+   * Used for user-created custom exercise names not in the pre-bundled dictionary.
+   */
+  private async getDynamicTextBuffer(rawText: string, lang: 'ja' | 'en' = 'ja'): Promise<AudioBuffer | null> {
+    const clean = (lang === 'ja' ? this.applyPhonetics(rawText) : rawText).trim();
+    if (!clean) return null;
+
+    const cacheKey = `dyn:${lang}:${clean}`;
+    const cached = this.voiceClipBuffers.get(cacheKey);
+    if (cached) return cached;
+
+    const pending = this.pendingDynamicFetches.get(cacheKey);
+    if (pending) return pending;
+
+    const promise = (async () => {
+      try {
+        const res = await fetch(`/api/tts?q=${encodeURIComponent(clean)}&tl=${lang}`);
+        if (!res.ok) return null;
+        const arrBuf = await res.arrayBuffer();
+        const ctx = this.getAudioContext();
+        const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+        this.voiceClipBuffers.set(cacheKey, decoded);
+        return decoded;
+      } catch {
+        return null;
+      } finally {
+        this.pendingDynamicFetches.delete(cacheKey);
+      }
+    })();
+
+    this.pendingDynamicFetches.set(cacheKey, promise);
+    return promise;
+  }
+
+  /**
+   * Preloads dynamic Web Audio buffers for custom user-created exercises so playback is instant (0ms).
+   */
+  public preloadRoutineVoices(routines: Array<{ name: string; items: Array<{ name: string }> }>) {
+    if (typeof window === 'undefined') return;
+    try {
+      const names = new Set<string>();
+      for (const r of routines) {
+        if (r?.name) names.add(r.name.trim());
+        for (const item of r?.items || []) {
+          if (item?.name) names.add(item.name.trim());
+        }
+      }
+      for (const name of names) {
+        if (!name || VOICE_AUDIO_CLIPS_B64[`ex_${name}`]) continue;
+        this.getDynamicTextBuffer(name, 'ja').catch(() => {});
+      }
+    } catch {}
+  }
+
+  /**
+   * Resolves any spoken text phrase into a sequence of Web Audio segments (pre-bundled clips + dynamic /api/tts).
+   * Guarantees ONE single voice and ZERO calls to window.speechSynthesis.
+   */
+  private resolveWebAudioSegments(
+    text: string,
+    settings: VoiceSettings
+  ): Array<{ clipKey?: string; tts?: string; lang?: 'ja' | 'en' }> {
+    const clean = text.trim();
+    if (!clean) return [];
+
+    const isEnglish = settings.voiceCharacter === 'english_coach';
+    const lang: 'ja' | 'en' = isEnglish ? 'en' : 'ja';
+
+    // 1. Exact single-clip fast matches (0ms response for countdowns, start, reps, cues)
+    if (/^(3|さん|さんっ|さん！|Three)[！!っ]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_count_3' : 'count_3' }];
+    }
+    if (/^(2|に|にっ|に！|Two)[！!っ]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_count_2' : 'count_2' }];
+    }
+    if (/^(1|いち|いーち|いち！|One)[！!っ]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_count_1' : 'count_1' }];
+    }
+    if (/^(4|よん)[！!っ]?$/.test(clean)) {
+      return [{ clipKey: 'count_4' }];
+    }
+    if (/^(5|ご)[！!っ]?$/.test(clean)) {
+      return [{ clipKey: 'count_5' }];
+    }
+    if (/^(スタート|計測開始|Go!? ?Start|Start|Go)[！!。]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_start' : 'start' }];
+    }
+    if (/^(構えて|構え|構えろ|準備|Ready)[！!ね]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_ready' : 'ready' }];
+    }
+    if (/^(半分経過|半分通過|半分だ|半分突破|50パーセント経過|Halfway)[！!。]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_halfway' : 'halfway' }];
+    }
+    if (/^(残り10秒|あと10秒|ラスト10秒|Ten seconds)[！!。]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_ten_sec' : 'ten_sec' }];
+    }
+    if (/^(一時停止)[！!。]?$/.test(clean)) {
+      return [{ clipKey: 'pause' }];
+    }
+    if (/^(再開)[！!。]?$/.test(clean)) {
+      return [{ clipKey: 'resume' }];
+    }
+    if (/^(音声ガイドをオンにしました)[！!。]?$/.test(clean)) {
+      return [{ clipKey: 'voice_on' }];
+    }
+    if (/^(前後に交代)[！!。]?$/.test(clean)) {
+      return [{ clipKey: 'switch_fb' }];
+    }
+    if (/^(反対側へ交代|反対側|Switch sides)[！!。]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_switch' : 'switch' }];
+    }
+    if (/^(休憩|インターバル|Rest)[！!。]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_rest' : 'rest' }];
+    }
+    if (/^(お疲れ様でした|完了|終了|Finish|Complete)[！!。]?$/i.test(clean)) {
+      return [{ clipKey: isEnglish ? 'en_finish' : 'finish' }];
+    }
+    if (/^ラスト[1１]回[！!。]?$/.test(clean)) {
+      return [{ clipKey: 'last_rep' }];
+    }
+    if (/^あと[2２]回[！!。]?$/.test(clean)) {
+      return [{ clipKey: 'two_reps' }];
+    }
+
+    const singleRepMatch = clean.match(/^([0-9]{1,3})(回|かい)?[！!っ]?$/);
+    if (singleRepMatch) {
+      const n = parseInt(singleRepMatch[1], 10);
+      if (VOICE_AUDIO_CLIPS_B64[`rep_${n}`]) {
+        return [{ clipKey: `rep_${n}` }];
+      }
+      if (VOICE_AUDIO_CLIPS_B64[`num_${n}`]) {
+        return [{ clipKey: `num_${n}` }, { clipKey: 'rep_unit' }];
+      }
+    }
+
+    // Match hiragana phonetic rep counts (from getRepPhonetic) for 0ms offline playback
+    for (const [numStr, kana] of Object.entries(JAPANESE_PHONETIC_NUMBERS)) {
+      if (clean === kana && VOICE_AUDIO_CLIPS_B64[`num_${numStr}`]) {
+        return [{ clipKey: `num_${numStr}` }];
+      }
+    }
+    for (const [numStr, kana] of Object.entries(JAPANESE_KAI_PHONETIC)) {
+      if (clean === kana && VOICE_AUDIO_CLIPS_B64[`rep_${numStr}`]) {
+        return [{ clipKey: `rep_${numStr}` }];
+      }
+    }
+
+    // Check if full string matches an exercise name directly
+    const strippedDirect = clean.replace(/[「」]/g, '').trim();
+    if (VOICE_AUDIO_CLIPS_B64[`ex_${strippedDirect}`]) {
+      return [{ clipKey: `ex_${strippedDirect}` }];
+    }
+
+    // 2. Structured clause tokenization for complex workout sentences
+    // Example: "「フロントプランク」、第1セット、15秒。構えて"
+    // Example: "休憩。10秒休憩。次は「サイドラウンジ」、第1セット、10回"
+    const segments: Array<{ clipKey?: string; tts?: string; lang?: 'ja' | 'en' }> = [];
+
+    // Split by Japanese punctuation while preserving 「...」 quoted names intact
+    const rawClauses = clean
+      .replace(/「([^」]+)」/g, '、EX::$1、')
+      .split(/[、。！!？?\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const pushSeconds = (sec: number) => {
+      if (VOICE_AUDIO_CLIPS_B64[`sec_${sec}`]) {
+        segments.push({ clipKey: `sec_${sec}` });
+      } else if (VOICE_AUDIO_CLIPS_B64[`num_${sec}`]) {
+        segments.push({ clipKey: `num_${sec}` }, { clipKey: 'sec_unit' });
+      } else if (sec > 20 && sec < 100) {
+        const tens = Math.floor(sec / 10) * 10;
+        const ones = sec % 10;
+        if (VOICE_AUDIO_CLIPS_B64[`num_${tens}`]) segments.push({ clipKey: `num_${tens}` });
+        if (ones > 0 && VOICE_AUDIO_CLIPS_B64[`num_${ones}`]) segments.push({ clipKey: `num_${ones}` });
+        segments.push({ clipKey: 'sec_unit' });
+      } else {
+        segments.push({ tts: `${sec}びょう`, lang: 'ja' });
+      }
+    };
+
+    const pushReps = (reps: number) => {
+      if (VOICE_AUDIO_CLIPS_B64[`rep_${reps}`]) {
+        segments.push({ clipKey: `rep_${reps}` });
+      } else if (VOICE_AUDIO_CLIPS_B64[`num_${reps}`]) {
+        segments.push({ clipKey: `num_${reps}` }, { clipKey: 'rep_unit' });
+      } else {
+        segments.push({ tts: `${reps}かい`, lang: 'ja' });
+      }
+    };
+
+    for (const clause of rawClauses) {
+      if (clause.startsWith('EX::')) {
+        const exName = clause.slice(4).trim();
+        if (!exName) continue;
+        if (VOICE_AUDIO_CLIPS_B64[`ex_${exName}`]) {
+          segments.push({ clipKey: `ex_${exName}` });
+        } else {
+          segments.push({ tts: exName, lang });
+        }
+        continue;
+      }
+
+      // Check prefix "次は" followed by more content or standalone "次は"
+      if (clause === '次は') {
+        segments.push({ clipKey: 'next_is' });
+        continue;
+      }
+      if (clause.startsWith('次は')) {
+        segments.push({ clipKey: 'next_is' });
+        const restClause = clause.slice(2).trim();
+        if (restClause) {
+          const restSetMatch = restClause.match(/^第\s*([0-9]+)\s*セット(準備)?$/);
+          if (restSetMatch) {
+            const setNum = parseInt(restSetMatch[1], 10);
+            if (VOICE_AUDIO_CLIPS_B64[`set_${setNum}`]) {
+              segments.push({ clipKey: `set_${setNum}` });
+            } else {
+              segments.push({ tts: `だい${setNum}セット`, lang: 'ja' });
+            }
+            if (restSetMatch[2]) segments.push({ clipKey: 'ready' });
+          } else if (VOICE_AUDIO_CLIPS_B64[`ex_${restClause}`]) {
+            segments.push({ clipKey: `ex_${restClause}` });
+          } else {
+            segments.push({ tts: restClause, lang });
+          }
+        }
+        continue;
+      }
+
+      // Check "第Nセット"
+      const setMatch = clause.match(/^第\s*([0-9]+)\s*セット(準備)?$/);
+      if (setMatch) {
+        const setNum = parseInt(setMatch[1], 10);
+        if (VOICE_AUDIO_CLIPS_B64[`set_${setNum}`]) {
+          segments.push({ clipKey: `set_${setNum}` });
+        } else {
+          segments.push({ tts: `だい${setNum}セット`, lang: 'ja' });
+        }
+        if (setMatch[2]) {
+          segments.push({ clipKey: 'ready' });
+        }
+        continue;
+      }
+
+      // Check "N秒" or "N秒休憩" or "N秒インターバル" or "N秒です" or "N秒休憩です"
+      const secMatch = clause.match(/^([0-9]+)秒(です|休憩|インターバル|休憩です|インターバルです)?$/);
+      if (secMatch) {
+        const secNum = parseInt(secMatch[1], 10);
+        pushSeconds(secNum);
+        if (secMatch[2] && (secMatch[2].startsWith('休憩') || secMatch[2].startsWith('インターバル'))) {
+          segments.push({ clipKey: 'rest' });
+        }
+        continue;
+      }
+
+      // Check "N回" or "N回です"
+      const repClauseMatch = clause.match(/^([0-9]+)回(です)?$/);
+      if (repClauseMatch) {
+        const rNum = parseInt(repClauseMatch[1], 10);
+        pushReps(rNum);
+        continue;
+      }
+
+      // Check known exercise name directly
+      if (VOICE_AUDIO_CLIPS_B64[`ex_${clause}`]) {
+        segments.push({ clipKey: `ex_${clause}` });
+        continue;
+      }
+
+      // Check common cue clauses
+      if (/^(構えて|構え|構えろ|構えてね|構えていこう|息を整えて)$/.test(clause)) {
+        segments.push({ clipKey: 'ready' });
+        continue;
+      }
+      if (/^(スタート|スタートです|計測開始)$/.test(clause)) {
+        segments.push({ clipKey: 'start' });
+        continue;
+      }
+      if (/^(前後に交代|前後に交代へ移行)$/.test(clause)) {
+        segments.push({ clipKey: 'switch_fb' });
+        continue;
+      }
+      if (/^(反対側へ交代|反対側へ交代へ移行|反対側)$/.test(clause)) {
+        segments.push({ clipKey: 'switch' });
+        continue;
+      }
+      if (/^(休憩|休憩だよ)$/.test(clause)) {
+        segments.push({ clipKey: 'rest' });
+        continue;
+      }
+      if (/^(半分経過|半分通過|半分だ|半分突破|50パーセント経過)$/.test(clause)) {
+        segments.push({ clipKey: 'halfway' });
+        continue;
+      }
+      if (/^(残り10秒|残り10秒です|あと10秒|ラスト10秒)$/.test(clause)) {
+        segments.push({ clipKey: 'ten_sec' });
+        continue;
+      }
+      if (/^(完了|全行程完了|大成功|全シーケンス完了)$/.test(clause)) {
+        segments.push({ clipKey: 'completed' });
+        continue;
+      }
+      if (/^(お疲れ様でした|本当にお疲れ様でした)$/.test(clause)) {
+        // Avoid duplicating if 'completed' was just pushed
+        const prev = segments[segments.length - 1];
+        if (!prev || prev.clipKey !== 'completed') {
+          segments.push({ clipKey: 'finish' });
+        }
+        continue;
+      }
+      if (/^ラスト[1１]回$/.test(clause)) {
+        segments.push({ clipKey: 'last_rep' });
+        continue;
+      }
+      if (/^あと[2２]回$/.test(clause)) {
+        segments.push({ clipKey: 'two_reps' });
+        continue;
+      }
+      if (clause === '3' || clause === '３') {
+        segments.push({ clipKey: 'count_3' });
+        continue;
+      }
+      if (clause === '2' || clause === '２') {
+        segments.push({ clipKey: 'count_2' });
+        continue;
+      }
+      if (clause === '1' || clause === '１') {
+        segments.push({ clipKey: 'count_1' });
+        continue;
+      }
+      if (clause === '4' || clause === '４') {
+        segments.push({ clipKey: 'count_4' });
+        continue;
+      }
+      if (clause === '5' || clause === '５') {
+        segments.push({ clipKey: 'count_5' });
+        continue;
+      }
+
+      // Ignore decorative filler encouragements if main completion/cue already queued, or synthesize dynamically
+      if (/^(素晴らしい達成です|素晴らしい時間でした|心と体をゆっくり緩めましょう|ナイスワークアウト|いい調子だ|自分のペースで|笑顔でファイトー|フォームを保て|限界を突破しろ|呼吸とともに|素晴らしい頑張り|息を整えろ|ナイスファイト|よく頑張ったね|集中を切らすな)$/.test(clause)) {
+        continue;
+      }
+
+      // Any other custom text (e.g. custom exercise name or phonetic test phrase) -> single-voice /api/tts!
+      segments.push({ tts: clause, lang });
+    }
+
+    return segments;
+  }
+
+  /**
+   * Plays a full sequence of Web Audio buffers seamlessly back-to-back with ZERO music ducking
+   * and ONE single identical voice across all segments.
+   */
+  private async playWebAudioSpeech(
+    text: string,
+    settings: VoiceSettings,
+    interrupt = true,
+    onEndCallback?: () => void
+  ): Promise<void> {
+    if (typeof window === 'undefined') return;
+    if (settings && settings.enabled === false) {
+      if (onEndCallback) try { onEndCallback(); } catch {}
+      return;
+    }
+
+    if (interrupt) {
+      this.stopAllVoiceClips();
+    }
+    const mySeqId = this.speechSeqId;
+
+    try {
+      this.configureAudioSession();
+      this.ensureAmbientCarrier();
+      const ctx = this.getAudioContext();
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+
+      const segments = this.resolveWebAudioSegments(text, settings);
+      if (segments.length === 0) {
+        if (onEndCallback) try { onEndCallback(); } catch {}
+        return;
+      }
+
+      // Decode / fetch all buffers in parallel
+      const resolvedBuffers = await Promise.all(
+        segments.map(async (seg) => {
+          if (seg.clipKey) {
+            const buf = await this.getClipBuffer(seg.clipKey);
+            if (buf) return buf;
+          }
+          if (seg.tts) {
+            return await this.getDynamicTextBuffer(seg.tts, seg.lang || 'ja');
+          }
+          return null;
+        })
+      );
+
+      // Abort if interrupted by a newer speak() call while decoding
+      if (mySeqId !== this.speechSeqId) {
+        return;
+      }
+
+      const buffers = resolvedBuffers.filter((b): b is AudioBuffer => b !== null);
+      if (buffers.length === 0) {
+        // Offline fallback for unrecognized custom text: soft chime only, NEVER call speechSynthesis
+        this.playTone(587.33, 100, 'triangle', Math.min(0.4, (settings.soundVolume ?? 0.8) * 0.4));
+        if (onEndCallback) try { onEndCallback(); } catch {}
+        return;
+      }
+
+      // Keep playbackRate strictly 1.0 within normal preset range so voice pitch/character is 100% consistent
+      const rawRate = settings.speechRate ?? 1.0;
+      const playbackRate = rawRate >= 0.94 && rawRate <= 1.12 ? 1.0 : Math.max(0.80, Math.min(1.35, rawRate));
+      const userVol = settings?.speechVolume ?? 1.2;
+      const safeVol = Math.max(0.1, Math.min(2.5, 1.25 * userVol));
+
+      const duckRatio = settings?.duckingAmount ?? 0.28;
+      const duckEnabled =
+        !this.constantVolumeMode &&
+        (settings ? settings.bgmConstantVolume === false && settings.musicDuckingEnabled === true : false);
+      if (duckEnabled) {
+        this.duckBgm(true, duckRatio);
+      }
+
+      let cursorTime = ctx.currentTime + 0.015;
+      const startTime = cursorTime;
+
+      buffers.forEach((buffer, idx) => {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.playbackRate.setValueAtTime(playbackRate, cursorTime);
+
+        const gainNode = ctx.createGain();
+        gainNode.gain.setValueAtTime(safeVol, cursorTime);
+        source.connect(gainNode);
+
+        if (this.voiceGainNode) {
+          gainNode.connect(this.voiceGainNode);
+        } else if (this.masterCompressor) {
+          gainNode.connect(this.masterCompressor);
+        } else {
+          gainNode.connect(ctx.destination);
+        }
+
+        this.activeVoiceClipSources.add(source);
+        source.onended = () => {
+          this.activeVoiceClipSources.delete(source);
+          if (idx === buffers.length - 1 && duckEnabled) {
+            this.duckBgm(false, duckRatio, 150);
+          }
+        };
+
+        source.start(cursorTime);
+        const clipDur = buffer.duration / playbackRate;
+        cursorTime += clipDur + 0.045;
+      });
+
+      const totalMs = Math.max(120, Math.ceil((cursorTime - startTime) * 1000));
+      if (onEndCallback) {
+        const timerId = window.setTimeout(() => {
+          this.speechEndTimers.delete(timerId);
+          if (mySeqId === this.speechSeqId) {
+            try {
+              onEndCallback();
+            } catch {}
+          }
+        }, totalMs);
+        this.speechEndTimers.add(timerId);
+      }
+    } catch {
+      if (onEndCallback) try { onEndCallback(); } catch {}
+    }
   }
 
   /**
@@ -854,31 +1373,23 @@ class AudioEngine {
     if (typeof window === 'undefined') return false;
     if (settings && settings.enabled === false) return false;
     try {
+      this.configureAudioSession();
       this.ensureAmbientCarrier();
       const ctx = this.getAudioContext();
       if (ctx.state === 'suspended') {
         await ctx.resume().catch(() => {});
       }
 
-      let buffer = this.voiceClipBuffers.get(clipId);
-      if (!buffer) {
-        const b64 = VOICE_AUDIO_CLIPS_B64[clipId];
-        if (!b64) return false;
-        const binary = atob(b64);
-        const len = binary.length;
-        const bytes = new Uint8Array(len);
-        for (let i = 0; i < len; i++) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        buffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
-        this.voiceClipBuffers.set(clipId, buffer);
-      }
+      const buffer = await this.getClipBuffer(clipId);
+      if (!buffer) return false;
 
       const source = ctx.createBufferSource();
       source.buffer = buffer;
-      const gainNode = ctx.createGain();
+      const rawRate = settings?.speechRate ?? 1.0;
+      const playbackRate = rawRate >= 0.94 && rawRate <= 1.12 ? 1.0 : Math.max(0.80, Math.min(1.35, rawRate));
+      source.playbackRate.setValueAtTime(playbackRate, ctx.currentTime);
 
-      // Amplify voice volume so it stands out powerfully above background music (up to 200% boost)
+      const gainNode = ctx.createGain();
       const userVol = settings?.speechVolume ?? 1.2;
       const safeVol = Math.max(0.1, Math.min(2.5, volume * userVol));
       gainNode.gain.setValueAtTime(safeVol, ctx.currentTime);
@@ -894,8 +1405,6 @@ class AudioEngine {
 
       this.activeVoiceClipSources.add(source);
 
-      // Smooth BGM ducking during voice guidance playback:
-      // STRICTLY disabled when constant volume mode is active or ducking is disabled!
       const duckRatio = settings?.duckingAmount ?? 0.28;
       const duckEnabled =
         !this.constantVolumeMode &&
@@ -914,8 +1423,6 @@ class AudioEngine {
       source.start(0);
       return true;
     } catch {
-      // Robust Fallback: If Web Audio buffer playback fails on an unusual mobile device,
-      // fallback to electronic chime tone or speech synthesis so user is NEVER silent!
       try {
         if (clipId.includes('3') || clipId.includes('2') || clipId.includes('1')) {
           const num = parseInt(clipId.replace(/[^0-9]/g, ''), 10) || 1;
@@ -1006,7 +1513,7 @@ class AudioEngine {
   public playRestVoice(settings: VoiceSettings, nextItemNotice?: string) {
     if (!settings || settings.enabled === false) return;
     if (settings.guidanceAudioMode === 'chime_only') return;
-    if (this.isWebAudioVoiceMode(settings)) {
+    if (this.isWebAudioVoiceMode(settings) && !nextItemNotice) {
       const clipId = settings.voiceCharacter === 'english_coach' ? 'en_rest' : 'rest';
       if (VOICE_AUDIO_CLIPS_B64[clipId]) {
         this.playVoiceClip(clipId, 1.25, settings);
@@ -1230,6 +1737,7 @@ class AudioEngine {
    * Returns true if speech synthesis is currently active or pending.
    */
   public isSpeaking(): boolean {
+    if (this.activeVoiceClipSources.size > 0) return true;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
     return window.speechSynthesis.speaking || window.speechSynthesis.pending || this.activeUtterances.size > 0;
   }
@@ -1312,57 +1820,10 @@ class AudioEngine {
     }
 
     // 2. Web Audio Voice Guidance ('webaudio_voice' or constant volume mode):
-    // Directly plays studio voice clips via AudioContext with zero ducking of Spotify / Apple Music
+    // STRICTLY uses ONE unified studio voice via AudioContext (zero window.speechSynthesis, zero music ducking)
     if (this.isWebAudioVoiceMode(settings)) {
-      const clean = text.trim();
-      let clipKey: string | null = null;
-      const isEnglish = settings.voiceCharacter === 'english_coach';
-
-      // Countdown numbers
-      if (/^(3|さん|Three)[！!っ]?$/i.test(clean)) {
-        clipKey = isEnglish ? 'en_count_3' : 'count_3';
-      } else if (/^(2|に|Two)[！!っ]?$/i.test(clean)) {
-        clipKey = isEnglish ? 'en_count_2' : 'count_2';
-      } else if (/^(1|いち|One)[！!っ]?$/i.test(clean)) {
-        clipKey = isEnglish ? 'en_count_1' : 'count_1';
-      } else if (/(スタート|はじめ|Start|Go)/i.test(clean)) {
-        clipKey = isEnglish ? 'en_start' : 'start';
-      } else if (/^(構えて|準備|Ready)[！!っ]?$/i.test(clean)) {
-        clipKey = isEnglish ? 'en_ready' : 'ready';
-      } else if (/(前後に交代)/i.test(clean)) {
-        clipKey = 'switch_fb';
-      } else if (/(反対側|交代|Switch)/i.test(clean)) {
-        clipKey = isEnglish ? 'en_switch' : 'switch';
-      } else if (/(半分|折り返し|Halfway)/i.test(clean)) {
-        clipKey = isEnglish ? 'en_halfway' : 'halfway';
-      } else if (/(10秒|十秒|残り10秒|Ten seconds)/i.test(clean)) {
-        clipKey = isEnglish ? 'en_ten_sec' : 'ten_sec';
-      } else if (/(休憩|インターバル|Rest)/i.test(clean)) {
-        clipKey = isEnglish ? 'en_rest' : 'rest';
-      } else if (/(お疲れ様|完了|終了|Finish|Complete|達成)/i.test(clean)) {
-        clipKey = isEnglish ? 'en_finish' : 'finish';
-      } else if (/ラスト[1１]回/i.test(clean)) {
-        clipKey = 'last_rep';
-      } else if (/あと[2２]回/i.test(clean)) {
-        clipKey = 'two_reps';
-      } else {
-        const repMatch = clean.match(/^([0-9]{1,2})(回|かい)?[！!っ]?$/);
-        if (repMatch) {
-          const num = parseInt(repMatch[1], 10);
-          if (num >= 1 && num <= 30 && VOICE_AUDIO_CLIPS_B64[`rep_${num}`]) {
-            clipKey = `rep_${num}`;
-          }
-        }
-      }
-
-      if (clipKey && VOICE_AUDIO_CLIPS_B64[clipKey]) {
-        this.playVoiceClip(clipKey, 1.25, settings).then(() => {
-          if (onEndCallback) {
-            setTimeout(onEndCallback, 400);
-          }
-        });
-        return;
-      }
+      this.playWebAudioSpeech(text, settings, interrupt, onEndCallback);
+      return;
     }
 
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;

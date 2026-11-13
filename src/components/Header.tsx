@@ -81,9 +81,14 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Brand Text Typography */}
         <div className="flex flex-col">
-          <span className="text-[14px] sm:text-[15px] font-black tracking-tight text-white leading-none">
-            FIT<span className="text-emerald-400">VOICE</span>
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[14px] sm:text-[15px] font-black tracking-tight text-white leading-none">
+              FIT<span className="text-emerald-400">VOICE</span>
+            </span>
+            <span className="text-[9px] font-mono font-bold text-emerald-400/90 bg-emerald-500/10 border border-emerald-500/25 px-1 py-0.2 rounded leading-tight">
+              v3.6
+            </span>
+          </div>
           <span className="hidden sm:inline text-[9px] text-slate-400 font-medium leading-none mt-1">
             トレーニングタイマー
           </span>
