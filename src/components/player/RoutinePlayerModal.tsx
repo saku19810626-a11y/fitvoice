@@ -106,6 +106,14 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   const skipPrevRef = useRef<() => void>(() => {});
   const isAnnouncingPrepRef = useRef<boolean>(false);
   const hasAnnouncedInRestRef = useRef<boolean>(false);
+  const transitionSpeechTimerRef = useRef<number | null>(null);
+
+  const clearTransitionTimer = () => {
+    if (transitionSpeechTimerRef.current !== null) {
+      window.clearTimeout(transitionSpeechTimerRef.current);
+      transitionSpeechTimerRef.current = null;
+    }
+  };
 
   const handleToggleBgm = (mode: BgmMode) => {
     setLiveBgmMode(mode);
@@ -161,12 +169,14 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
 
     isCompletingRef.current = false;
     hasAnnouncedInRestRef.current = false;
+    clearTransitionTimer();
     setCurrentIndex(0);
     setCurrentSet(1);
     startItem(0, 1, routine.items[0]);
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      clearTransitionTimer();
       audioEngine.releaseWakeLock();
       audioEngine.stopSpeaking();
       if (liveBgmMode !== 'off') {
@@ -193,6 +203,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   const startItem = (itemIdx: number, setNum: number, item: RoutineExerciseItem) => {
     audioEngine.configureAudioSession();
     audioEngine.unlockAudio();
+    clearTransitionTimer();
     if (timerRef.current) clearInterval(timerRef.current);
 
     setCurrentIndex(itemIdx);
@@ -314,9 +325,17 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
         setRemainingSeconds((prev) => {
           const next = prev - 1;
 
-          // Halfway announcement
-          const half = Math.floor(currentItem.durationSeconds / 2);
-          if (next === half && !announcedRefs.current.has('half')) {
+          // Halfway vs 10s remaining: never play both together or within 4 seconds of each other or 3-2-1 countdown
+          const dur = currentItem.durationSeconds;
+          const half = Math.floor(dur / 2);
+          const shouldAnnounce10Sec = dur >= 20 && next === 10 && !announcedRefs.current.has('10sec');
+          const shouldAnnounceHalf =
+            !shouldAnnounce10Sec &&
+            ((dur >= 12 && dur <= 19) || dur >= 28) &&
+            next === half &&
+            !announcedRefs.current.has('half');
+
+          if (shouldAnnounceHalf) {
             announcedRefs.current.add('half');
             if (effectiveVoiceSettings.enabled && effectiveVoiceSettings.announceMilestones) {
               if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
@@ -329,10 +348,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
                 audioEngine.speak(halfCall, effectiveVoiceSettings, false);
               }
             }
-          }
-
-          // 10 seconds remaining
-          if (next === 10 && !announcedRefs.current.has('10sec') && currentItem.durationSeconds > 18) {
+          } else if (shouldAnnounce10Sec) {
             announcedRefs.current.add('10sec');
             if (effectiveVoiceSettings.enabled && effectiveVoiceSettings.announceMilestones) {
               if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
@@ -370,15 +386,22 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
               setPhase('side_switch');
               announcedRefs.current.clear();
 
+              const chimeDelayMs = effectiveVoiceSettings.soundEffects !== false ? 480 : 0;
               if (!effectiveVoiceSettings.enabled || effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
-                audioEngine.playTone(783.99, 140, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
-                setTimeout(() => {
-                  audioEngine.playTone(1046.5, 180, 'sine', effectiveVoiceSettings.soundVolume * 0.5);
-                }, 110);
+                clearTransitionTimer();
+                transitionSpeechTimerRef.current = window.setTimeout(() => {
+                  audioEngine.playTone(783.99, 140, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
+                  setTimeout(() => {
+                    audioEngine.playTone(1046.5, 180, 'sine', effectiveVoiceSettings.soundVolume * 0.5);
+                  }, 110);
+                }, chimeDelayMs);
               } else {
                 const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
                 const sideCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
-                audioEngine.speak(sideCall, effectiveVoiceSettings, true);
+                clearTransitionTimer();
+                transitionSpeechTimerRef.current = window.setTimeout(() => {
+                  audioEngine.speak(sideCall, effectiveVoiceSettings, true);
+                }, chimeDelayMs);
               }
 
               const switchSec =
@@ -444,14 +467,14 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             ? currentItem.restSeconds
             : (currentItem.intervalToNextSeconds ?? currentItem.restSeconds ?? 5);
 
-          // Mid-rest announcement if interval is 8 seconds or longer
+          // Mid-rest announcement only on long intervals (20s+) and never overlapping an active speech cue
           if (
-            fullDuration >= 8 &&
+            fullDuration >= 20 &&
             next === Math.floor(fullDuration / 2) &&
             !announcedRefs.current.has('rest_half')
           ) {
             announcedRefs.current.add('rest_half');
-            if (nextItem && (effectiveVoiceSettings.announceNextExerciseInRest !== false)) {
+            if (nextItem && effectiveVoiceSettings.announceNextExerciseInRest !== false && !audioEngine.isSpeaking()) {
               const label =
                 hasMoreSets
                   ? `次は第${currentSet + 1}セット`
@@ -517,7 +540,9 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
 
         if (next >= currentItem.targetReps) {
           clearInterval(repTimer);
-          audioEngine.playCompleteChime(effectiveVoiceSettings.soundVolume);
+          if (effectiveVoiceSettings.soundEffects !== false) {
+            audioEngine.playCompleteChime(effectiveVoiceSettings.soundVolume);
+          }
 
           // Check if there is side 2
           if (currentItem.sideType !== 'none' && currentSide === 'first') {
@@ -529,10 +554,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             } else {
               const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
               const sideCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
-              // Brief 350ms delay after final count and chime so words don't step on each other
-              window.setTimeout(() => {
+              // Wait 850ms so final rep count voice and completion chime finish cleanly before side switch announcement
+              clearTransitionTimer();
+              transitionSpeechTimerRef.current = window.setTimeout(() => {
                 audioEngine.speak(sideCall, effectiveVoiceSettings, true);
-              }, 350);
+              }, 850);
             }
             const switchSec =
               currentItem.sideSwitchSeconds ??
@@ -540,10 +566,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
               5;
             setRemainingSeconds(switchSec);
           } else {
-            // Brief 350ms delay after final count and chime so transition announcement is distinct and clear
-            window.setTimeout(() => {
+            // Wait 850ms so final rep count voice and completion chime finish cleanly before rest/complete
+            clearTransitionTimer();
+            transitionSpeechTimerRef.current = window.setTimeout(() => {
               handleSetComplete(currentItem);
-            }, 350);
+            }, 850);
           }
         }
         return next;
@@ -582,25 +609,36 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       announcedRefs.current.clear();
       audioEngine.configureAudioSession();
 
+      // Let completion chime (played on time/rep finish) ring cleanly for 480ms before speaking rest notice
+      const restVoiceDelayMs = effectiveVoiceSettings.soundEffects !== false ? 480 : 0;
+
       if (hasMoreSets) {
         hasAnnouncedInRestRef.current = true;
         if (!effectiveVoiceSettings.enabled || effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
           if (effectiveVoiceSettings.soundEffects !== false) {
-            audioEngine.playTone(523.25, 180, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
+            clearTransitionTimer();
+            transitionSpeechTimerRef.current = window.setTimeout(() => {
+              audioEngine.playTone(523.25, 180, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
+            }, restVoiceDelayMs);
           }
         } else {
           const targetNotice = `第${currentSet + 1}セット準備`;
           const restCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'rest', {
             targetNotice,
-            intervalSec,
           });
-          audioEngine.speak(restCall, effectiveVoiceSettings, true);
+          clearTransitionTimer();
+          transitionSpeechTimerRef.current = window.setTimeout(() => {
+            audioEngine.speak(restCall, effectiveVoiceSettings, true);
+          }, restVoiceDelayMs);
         }
       } else if (hasMoreItems && routine) {
         hasAnnouncedInRestRef.current = true;
         if (!effectiveVoiceSettings.enabled || effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
           if (effectiveVoiceSettings.soundEffects !== false) {
-            audioEngine.playTone(523.25, 180, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
+            clearTransitionTimer();
+            transitionSpeechTimerRef.current = window.setTimeout(() => {
+              audioEngine.playTone(523.25, 180, 'triangle', effectiveVoiceSettings.soundVolume * 0.45);
+            }, restVoiceDelayMs);
           }
         } else {
           const nextItem = routine.items[nextIdx];
@@ -610,9 +648,11 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           const targetNotice = `次は「${nextItem.name}」${nextSetNotice ? `、${nextSetNotice}` : ''}、${nextDetail}`;
           const restCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'rest', {
             targetNotice,
-            intervalSec,
           });
-          audioEngine.speak(restCall, effectiveVoiceSettings, true);
+          clearTransitionTimer();
+          transitionSpeechTimerRef.current = window.setTimeout(() => {
+            audioEngine.speak(restCall, effectiveVoiceSettings, true);
+          }, restVoiceDelayMs);
         }
       }
     } else {
@@ -627,6 +667,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   };
 
   const handleRoutineComplete = () => {
+    clearTransitionTimer();
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -646,15 +687,15 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
       origin: { y: 0.6 },
     });
 
-    // 3. Voice announcement after fanfare chord rings out cleanly
+    // 3. Voice announcement after fanfare chord settles cleanly
     if (!effectiveVoiceSettings.enabled || effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
       // Fanfare only
     } else {
       const routineName = routine?.name || 'メニュー';
-      window.setTimeout(() => {
+      transitionSpeechTimerRef.current = window.setTimeout(() => {
         const completeCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'completed', { routineName });
         audioEngine.speak(completeCall, effectiveVoiceSettings, true);
-      }, 750);
+      }, 1050);
     }
   };
 
@@ -665,28 +706,50 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     if (currentItem.type !== 'reps' || phase !== 'active') return;
     const next = currentReps + 1;
     setCurrentReps(next);
-    audioEngine.speakRepCount(next, currentItem.targetReps, effectiveVoiceSettings);
 
-    if (next >= currentItem.targetReps) {
+    if (next < currentItem.targetReps) {
+      audioEngine.speakRepCount(next, currentItem.targetReps, effectiveVoiceSettings);
+      return;
+    }
+
+    if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only') {
+      audioEngine.playRepTone(effectiveVoiceSettings.soundVolume);
+    } else {
+      const finalCount = audioEngine.getRepPhonetic(next, effectiveVoiceSettings.phraseStyle);
+      audioEngine.speak(finalCount, effectiveVoiceSettings, true);
+    }
+
+    if (effectiveVoiceSettings.soundEffects !== false) {
       audioEngine.playCompleteChime(effectiveVoiceSettings.soundVolume);
-      if (currentItem.sideType !== 'none' && currentSide === 'first') {
-        setCurrentSide('second');
-        setPhase('side_switch');
-        announcedRefs.current.clear();
-        if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only' || effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+    }
+
+    if (currentItem.sideType !== 'none' && currentSide === 'first') {
+      setCurrentSide('second');
+      setPhase('side_switch');
+      announcedRefs.current.clear();
+      if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only' || effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
+        clearTransitionTimer();
+        transitionSpeechTimerRef.current = window.setTimeout(() => {
           audioEngine.playSideSwitchChime(effectiveVoiceSettings.soundVolume);
-        } else {
-          const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
-          audioEngine.speak(`${sideWord}。構えて`, effectiveVoiceSettings, true);
-        }
-        const switchSec =
-          currentItem.sideSwitchSeconds ??
-          effectiveVoiceSettings.defaultSideSwitchSeconds ??
-          5;
-        setRemainingSeconds(switchSec);
+        }, 480);
       } else {
-        handleSetComplete(currentItem);
+        const sideWord = currentItem.sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
+        const sideCall = getCharacterPhrase(effectiveVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
+        clearTransitionTimer();
+        transitionSpeechTimerRef.current = window.setTimeout(() => {
+          audioEngine.speak(sideCall, effectiveVoiceSettings, true);
+        }, 850);
       }
+      const switchSec =
+        currentItem.sideSwitchSeconds ??
+        effectiveVoiceSettings.defaultSideSwitchSeconds ??
+        5;
+      setRemainingSeconds(switchSec);
+    } else {
+      clearTransitionTimer();
+      transitionSpeechTimerRef.current = window.setTimeout(() => {
+        handleSetComplete(currentItem);
+      }, 850);
     }
   };
 

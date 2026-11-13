@@ -342,15 +342,16 @@ export function getCharacterPhrase(
       return `${side}。構えて`;
     }
     case 'rest': {
-      if (char === 'bootcamp') return `${targetNotice}！息を整えろ！${restSec}休憩！`;
-      if (char === 'energetic') return `${targetNotice}！ナイスファイト！${restSec}休憩！`;
-      if (char === 'strict') return `${targetNotice}。${restSec}休憩。集中を切らすな`;
-      if (char === 'cheerful') return `${targetNotice}！よく頑張ったね！${restSec}休憩だよ！`;
-      if (char === 'calm') return `${targetNotice}です。${restSec}、深く深呼吸して緩めましょう`;
-      if (char === 'motivator') return `${targetNotice}！素晴らしい頑張り！${restSec}休憩して次もいきましょう！`;
-      if (char === 'cyber') return `${targetNotice}。${restSec}インターバル`;
-      if (char === 'english_coach') return `${targetNotice}. Rest for ${restSec}.`;
-      return `${targetNotice}。${restSec}休憩`;
+      const targetPart = targetNotice ? `${targetNotice}` : '';
+      if (char === 'bootcamp') return targetPart ? `休憩だ！${targetPart}！息を整えろ！` : '休憩！息を整えろ！';
+      if (char === 'energetic') return targetPart ? `休憩！ナイスファイト！${targetPart}！` : '休憩！ナイスファイト！';
+      if (char === 'strict') return targetPart ? `休憩。${targetPart}。集中を切らすな` : '休憩。集中を切らすな';
+      if (char === 'cheerful') return targetPart ? `休憩だよ！よく頑張ったね！${targetPart}！` : '休憩だよ！よく頑張ったね！';
+      if (char === 'calm') return targetPart ? `休憩です。深呼吸して、${targetPart}` : '休憩です。深く深呼吸して緩めましょう';
+      if (char === 'motivator') return targetPart ? `休憩！素晴らしい頑張り！${targetPart}` : '休憩！素晴らしい頑張り！';
+      if (char === 'cyber') return targetPart ? `インターバル。${targetPart}` : 'インターバル';
+      if (char === 'english_coach') return targetPart ? `Rest. ${targetPart}.` : 'Rest.';
+      return targetPart ? `休憩。${targetPart}` : '休憩';
     }
     case 'completed': {
       if (char === 'bootcamp') return `${routine}完了！限界突破達成だ！よくぞ耐え抜いた、誇れ！`;
@@ -822,6 +823,7 @@ class AudioEngine {
   private activeVoiceClipSources: Set<AudioBufferSourceNode> = new Set();
   private speechSeqId = 0;
   private speechEndTimers: Set<number> = new Set();
+  private voicePlayEndCtxTime = 0;
 
   /**
    * Returns true if current settings use Web Audio Voice Guidance.
@@ -843,6 +845,7 @@ class AudioEngine {
    */
   public stopAllVoiceClips() {
     this.speechSeqId++;
+    this.voicePlayEndCtxTime = 0;
     this.speechEndTimers.forEach((id) => {
       try {
         window.clearTimeout(id);
@@ -1314,8 +1317,10 @@ class AudioEngine {
         this.duckBgm(true, duckRatio);
       }
 
-      let cursorTime = ctx.currentTime + 0.015;
-      const startTime = cursorTime;
+      // Queue cleanly after any currently playing Web Audio voice when interrupt === false
+      let cursorTime = interrupt
+        ? ctx.currentTime + 0.015
+        : Math.max(ctx.currentTime + 0.015, this.voicePlayEndCtxTime + 0.08);
 
       buffers.forEach((buffer, idx) => {
         const source = ctx.createBufferSource();
@@ -1347,7 +1352,9 @@ class AudioEngine {
         cursorTime += clipDur + 0.045;
       });
 
-      const totalMs = Math.max(120, Math.ceil((cursorTime - startTime) * 1000));
+      this.voicePlayEndCtxTime = Math.max(this.voicePlayEndCtxTime, cursorTime);
+
+      const totalMs = Math.max(120, Math.ceil((cursorTime - ctx.currentTime) * 1000));
       if (onEndCallback) {
         const timerId = window.setTimeout(() => {
           this.speechEndTimers.delete(timerId);
@@ -1369,9 +1376,18 @@ class AudioEngine {
    * Because it routes through the ambient AudioContext rather than window.speechSynthesis,
    * mobile operating systems (iOS Safari and Android Chrome) DO NOT duck or dip Spotify/Apple Music!
    */
-  public async playVoiceClip(clipId: string, volume = 1.0, settings?: VoiceSettings): Promise<boolean> {
+  public async playVoiceClip(
+    clipId: string,
+    volume = 1.0,
+    settings?: VoiceSettings,
+    interrupt = true
+  ): Promise<boolean> {
     if (typeof window === 'undefined') return false;
     if (settings && settings.enabled === false) return false;
+    if (interrupt) {
+      this.stopAllVoiceClips();
+    }
+    const mySeqId = this.speechSeqId;
     try {
       this.configureAudioSession();
       this.ensureAmbientCarrier();
@@ -1381,18 +1397,22 @@ class AudioEngine {
       }
 
       const buffer = await this.getClipBuffer(clipId);
-      if (!buffer) return false;
+      if (!buffer || mySeqId !== this.speechSeqId) return false;
+
+      const startAt = interrupt
+        ? ctx.currentTime + 0.01
+        : Math.max(ctx.currentTime + 0.01, this.voicePlayEndCtxTime + 0.08);
 
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       const rawRate = settings?.speechRate ?? 1.0;
       const playbackRate = rawRate >= 0.94 && rawRate <= 1.12 ? 1.0 : Math.max(0.80, Math.min(1.35, rawRate));
-      source.playbackRate.setValueAtTime(playbackRate, ctx.currentTime);
+      source.playbackRate.setValueAtTime(playbackRate, startAt);
 
       const gainNode = ctx.createGain();
       const userVol = settings?.speechVolume ?? 1.2;
       const safeVol = Math.max(0.1, Math.min(2.5, volume * userVol));
-      gainNode.gain.setValueAtTime(safeVol, ctx.currentTime);
+      gainNode.gain.setValueAtTime(safeVol, startAt);
 
       source.connect(gainNode);
       if (this.voiceGainNode) {
@@ -1420,7 +1440,9 @@ class AudioEngine {
         }
       };
 
-      source.start(0);
+      const clipDur = buffer.duration / playbackRate;
+      this.voicePlayEndCtxTime = Math.max(this.voicePlayEndCtxTime, startAt + clipDur);
+      source.start(startAt);
       return true;
     } catch {
       try {
@@ -2824,9 +2846,11 @@ class AudioEngine {
     const pct = Math.round(safeVol * 100);
     const boostLabel = safeVol >= 1.5 ? '（大音量ブースト）' : safeVol >= 1.2 ? '（推奨音量）' : '';
     const sampleText = `次はフロントプランク、15秒。音声ガイド音量は${pct}パーセント${boostLabel}です。構えて、スタート！`;
-    this.speak(sampleText, testSettings, true);
-    // Play a crisp test tone through the voice bus so the volume level is instantly audible
-    this.playTone(880, 120, 'triangle', Math.min(1.0, safeVol * 0.7));
+    // Play brief test ping first, then start voice 140ms later so chime and first word don't overlap
+    this.playTone(880, 90, 'triangle', Math.min(1.0, safeVol * 0.65));
+    window.setTimeout(() => {
+      this.speak(sampleText, testSettings, true);
+    }, 140);
   }
 
   // --- Screen Wake Lock API ---

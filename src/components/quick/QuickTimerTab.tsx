@@ -277,7 +277,8 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
 
         // If resting between sets
         if (isResting) {
-          if (next <= 3 && next >= 1) {
+          // Only play end-of-rest countdown tones if prep countdown is disabled (0)
+          if (prepSeconds === 0 && next <= 3 && next >= 1) {
             if (localVoiceSettings.soundEffects !== false) {
               audioEngine.playCountdownTone(false, localVoiceSettings.soundVolume, next);
             }
@@ -292,6 +293,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             if (prepSeconds > 0) {
               setTimerPhase('prep');
               if (!localVoiceSettings.enabled || localVoiceSettings.guidanceAudioMode === 'chime_only') {
+                isAnnouncingPrepRef.current = false;
                 return prepSeconds;
               } else {
                 const setNotice = `第${nextSetNum}セット`;
@@ -300,8 +302,20 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
                   setNotice,
                   detail: `${targetSeconds}秒`,
                 });
-                audioEngine.speak(prepCall, localVoiceSettings, true);
-                return prepSeconds;
+                const speechSec = audioEngine.estimateSpeechDurationSeconds(prepCall, localVoiceSettings);
+                const minPrepSec = Math.ceil(speechSec) + 2;
+                const effectivePrep = Math.max(prepSeconds, minPrepSec);
+
+                isAnnouncingPrepRef.current = true;
+                const safetyTimer = setTimeout(() => {
+                  isAnnouncingPrepRef.current = false;
+                }, (Math.ceil(speechSec) + 3) * 1000);
+
+                audioEngine.speak(prepCall, localVoiceSettings, true, () => {
+                  clearTimeout(safetyTimer);
+                  isAnnouncingPrepRef.current = false;
+                });
+                return effectivePrep;
               }
             } else {
               if (localVoiceSettings.soundEffects !== false) {
@@ -318,8 +332,16 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
           return next;
         }
 
-        // Halfway
-        if (next === Math.floor(targetSeconds / 2) && !announcedRefs.current.has('half')) {
+        // Halfway vs 10s remaining: never play both together or within 4 seconds of each other or 3-2-1 countdown
+        const half = Math.floor(targetSeconds / 2);
+        const shouldAnnounce10Sec = targetSeconds >= 20 && next === 10 && !announcedRefs.current.has('10s');
+        const shouldAnnounceHalf =
+          !shouldAnnounce10Sec &&
+          ((targetSeconds >= 12 && targetSeconds <= 19) || targetSeconds >= 28) &&
+          next === half &&
+          !announcedRefs.current.has('half');
+
+        if (shouldAnnounceHalf) {
           announcedRefs.current.add('half');
           if (localVoiceSettings.enabled && localVoiceSettings.announceMilestones) {
             if (localVoiceSettings.guidanceAudioMode === 'chime_only') {
@@ -332,10 +354,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
               audioEngine.speak(halfCall, localVoiceSettings, false);
             }
           }
-        }
-
-        // 10s left
-        if (next === 10 && !announcedRefs.current.has('10s') && targetSeconds > 18) {
+        } else if (shouldAnnounce10Sec) {
           announcedRefs.current.add('10s');
           if (localVoiceSettings.enabled && localVoiceSettings.announceMilestones) {
             if (localVoiceSettings.guidanceAudioMode === 'chime_only') {
@@ -368,17 +387,23 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             audioEngine.playCompleteChime(localVoiceSettings.soundVolume);
           }
 
+          const chimeDelayMs = localVoiceSettings.soundEffects !== false ? 480 : 0;
+
           // Handle 2nd side if sideType is active
           if (sideType !== 'none' && currentSide === 'first') {
             if (!localVoiceSettings.enabled || localVoiceSettings.guidanceAudioMode === 'chime_only') {
-              audioEngine.playTone(783.99, 140, 'triangle', localVoiceSettings.soundVolume * 0.45);
-              setTimeout(() => {
-                audioEngine.playTone(1046.5, 180, 'sine', localVoiceSettings.soundVolume * 0.5);
-              }, 110);
+              window.setTimeout(() => {
+                audioEngine.playTone(783.99, 140, 'triangle', localVoiceSettings.soundVolume * 0.45);
+                setTimeout(() => {
+                  audioEngine.playTone(1046.5, 180, 'sine', localVoiceSettings.soundVolume * 0.5);
+                }, 110);
+              }, chimeDelayMs);
             } else {
               const sideWord = sideType === 'front_back' ? '前後に交代' : '反対側へ交代';
               const switchCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'sideSwitch', { sideWord });
-              audioEngine.speak(switchCall, localVoiceSettings);
+              window.setTimeout(() => {
+                audioEngine.speak(switchCall, localVoiceSettings);
+              }, chimeDelayMs);
             }
             setCurrentSide('second');
             announcedRefs.current.clear();
@@ -404,15 +429,18 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
             announcedRefs.current.clear();
             if (!localVoiceSettings.enabled || localVoiceSettings.guidanceAudioMode === 'chime_only') {
               if (localVoiceSettings.soundEffects !== false) {
-                audioEngine.playTone(523.25, 180, 'triangle', localVoiceSettings.soundVolume * 0.45);
+                window.setTimeout(() => {
+                  audioEngine.playTone(523.25, 180, 'triangle', localVoiceSettings.soundVolume * 0.45);
+                }, chimeDelayMs);
               }
             } else {
-              const targetNotice = `次は第 ${currentSet + 1} セット`;
+              const targetNotice = `次は第${currentSet + 1}セット`;
               const restCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'rest', {
                 targetNotice,
-                intervalSec: restSeconds,
               });
-              audioEngine.speak(restCall, localVoiceSettings);
+              window.setTimeout(() => {
+                audioEngine.speak(restCall, localVoiceSettings);
+              }, chimeDelayMs);
             }
             return restSeconds;
           } else {
@@ -423,7 +451,9 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
               // Tone only
             } else {
               const completeCall = getCharacterPhrase(localVoiceSettings.voiceCharacter, 'completed', { routineName: 'クイックタイマー' });
-              audioEngine.speak(completeCall, localVoiceSettings);
+              window.setTimeout(() => {
+                audioEngine.speak(completeCall, localVoiceSettings);
+              }, chimeDelayMs);
             }
             return 0;
           }

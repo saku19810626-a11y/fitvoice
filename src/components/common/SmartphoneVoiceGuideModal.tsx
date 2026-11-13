@@ -102,8 +102,8 @@ export const SmartphoneVoiceGuideModal: React.FC<SmartphoneVoiceGuideModalProps>
     {
       key: 'rest',
       title: '⑦ 休憩・次種目案内',
-      text: '1セット目完了。次は「スクワット」、20秒休憩です',
-      description: '休憩中に次の種目を把握でき、スマホを見ずに構えられます',
+      text: '休憩。次は「スクワット」です',
+      description: '休憩秒数は読まず、次の種目だけを聞き取りやすく案内します',
     },
     {
       key: 'finish',
