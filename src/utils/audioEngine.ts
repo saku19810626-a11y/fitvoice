@@ -1047,9 +1047,24 @@ class AudioEngine {
     // Example: "休憩。10秒休憩。次は「サイドラウンジ」、第1セット、10回"
     const segments: Array<{ clipKey?: string; tts?: string; lang?: 'ja' | 'en' }> = [];
 
-    // Split by Japanese punctuation while preserving 「...」 quoted names intact
-    const rawClauses = clean
-      .replace(/「([^」]+)」/g, '、EX::$1、')
+    // Split by Japanese punctuation while preserving 「...」 quoted names (e.g. 「肩、腕、肩甲骨引き寄せ」) intact
+    const protectedNames: string[] = [];
+    let masked = clean.replace(/「([^」]+)」/g, (_, inner: string) => {
+      const idx = protectedNames.push(inner.trim()) - 1;
+      return `、EXIDX::${idx}、`;
+    });
+
+    // Also protect any known bundled exercise name containing punctuation (e.g. 、) even if passed without 「」
+    for (const key of Object.keys(VOICE_AUDIO_CLIPS_B64)) {
+      if (!key.startsWith('ex_')) continue;
+      const ex = key.slice(3);
+      if (/[、。！!？?\n]/.test(ex) && masked.includes(ex)) {
+        const idx = protectedNames.push(ex) - 1;
+        masked = masked.replaceAll(ex, `、EXIDX::${idx}、`);
+      }
+    }
+
+    const rawClauses = masked
       .split(/[、。！!？?\n]+/)
       .map((s) => s.trim())
       .filter(Boolean);
@@ -1081,6 +1096,18 @@ class AudioEngine {
     };
 
     for (const clause of rawClauses) {
+      if (clause.startsWith('EXIDX::')) {
+        const idx = parseInt(clause.slice(7), 10);
+        const exName = protectedNames[idx]?.trim();
+        if (!exName) continue;
+        if (VOICE_AUDIO_CLIPS_B64[`ex_${exName}`]) {
+          segments.push({ clipKey: `ex_${exName}` });
+        } else {
+          segments.push({ tts: exName, lang });
+        }
+        continue;
+      }
+
       if (clause.startsWith('EX::')) {
         const exName = clause.slice(4).trim();
         if (!exName) continue;
