@@ -138,7 +138,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   useEffect(() => {
     if (!isOpen || !routine || routine.items.length === 0) return;
 
-    const sessionMode = effectiveVoiceSettings.iosAudioSessionMode || 'playback';
+    const sessionMode = effectiveVoiceSettings.iosAudioSessionMode || 'ambient';
     audioEngine.setAudioSessionMode(sessionMode);
     audioEngine.unlockAudio(sessionMode);
 
@@ -201,7 +201,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   };
 
   const startItem = (itemIdx: number, setNum: number, item: RoutineExerciseItem) => {
-    audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'ambient');
     clearTransitionTimer();
     if (timerRef.current) clearInterval(timerRef.current);
 
@@ -753,7 +753,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   };
 
   const togglePause = () => {
-    audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'ambient');
     const willPause = !isPaused;
     setIsPaused(willPause);
     if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only' || effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
@@ -1028,7 +1028,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'playback');
+              audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'ambient');
               audioEngine.testVoiceVolume(currentVoiceVolume, effectiveVoiceSettings);
             }}
             className="w-full h-9 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-98 shadow-sm"
@@ -1037,39 +1037,47 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             <span>🔊 試聴テスト（音楽を流しながら音量を確認）</span>
           </button>
 
-          {/* Compact iOS Speaker / Spotify Toggle */}
+          {/* Compact iOS Music Coexistence / Silent-Bypass Toggle */}
           <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
             <button
               type="button"
               onClick={() => {
-                audioEngine.unlockAudio('playback');
-                const updated = { ...voiceSettings, iosAudioSessionMode: 'playback' as const };
+                audioEngine.unlockAudio('ambient');
+                const updated = {
+                  ...voiceSettings,
+                  iosAudioSessionMode: 'ambient' as const,
+                  audioSessionPreferenceExplicit: true,
+                };
                 onUpdateVoiceSettings?.(updated);
                 StorageService.saveVoiceSettings(updated);
               }}
               className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border transition-all ${
-                (voiceSettings.iosAudioSessionMode || 'playback') === 'playback'
+                (voiceSettings.iosAudioSessionMode || 'ambient') === 'ambient'
                   ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
                   : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
               }`}
             >
-              📱 本体でも鳴らす (標準)
+              🎵 音楽同時再生 (標準)
             </button>
             <button
               type="button"
               onClick={() => {
-                audioEngine.unlockAudio('ambient');
-                const updated = { ...voiceSettings, iosAudioSessionMode: 'ambient' as const };
+                audioEngine.unlockAudio('playback');
+                const updated = {
+                  ...voiceSettings,
+                  iosAudioSessionMode: 'playback' as const,
+                  audioSessionPreferenceExplicit: true,
+                };
                 onUpdateVoiceSettings?.(updated);
                 StorageService.saveVoiceSettings(updated);
               }}
               className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border transition-all ${
-                voiceSettings.iosAudioSessionMode === 'ambient'
-                  ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300'
+                voiceSettings.iosAudioSessionMode === 'playback'
+                  ? 'bg-amber-500/20 border-amber-500 text-amber-300'
                   : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
               }`}
             >
-              🎧 Spotify同時再生
+              📱 消音貫通 (単独)
             </button>
           </div>
 

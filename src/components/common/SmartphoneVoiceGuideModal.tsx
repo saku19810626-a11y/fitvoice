@@ -42,7 +42,7 @@ export const SmartphoneVoiceGuideModal: React.FC<SmartphoneVoiceGuideModalProps>
     }
 
     // Synchronously unlock AudioContext on user gesture
-    audioEngine.unlockAudio(voiceSettings.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(voiceSettings.iosAudioSessionMode || 'ambient');
     audioEngine.playCountdownTone(true, voiceSettings.soundVolume);
 
     audioEngine.speak(
@@ -182,32 +182,40 @@ export const SmartphoneVoiceGuideModal: React.FC<SmartphoneVoiceGuideModalProps>
               <button
                 type="button"
                 onClick={() => {
-                  onUpdateVoiceSettings({ ...voiceSettings, iosAudioSessionMode: 'playback' });
-                  audioEngine.unlockAudio('playback');
+                  onUpdateVoiceSettings({
+                    ...voiceSettings,
+                    iosAudioSessionMode: 'ambient',
+                    audioSessionPreferenceExplicit: true,
+                  });
+                  audioEngine.unlockAudio('ambient');
                 }}
                 className={`p-2 rounded-xl text-left border transition-all ${
-                  (voiceSettings.iosAudioSessionMode || 'playback') === 'playback'
+                  (voiceSettings.iosAudioSessionMode || 'ambient') === 'ambient'
                     ? 'bg-emerald-500/20 border-emerald-500 text-white'
                     : 'bg-slate-950/60 border-slate-800 text-slate-400'
                 }`}
               >
-                <div className="text-[11px] font-bold text-white">スマホ本体スピーカー確実発声</div>
-                <div className="text-[9px] text-slate-300 mt-0.5">消音モードでも鳴る（標準）</div>
+                <div className="text-[11px] font-bold text-white">音楽同時再生（標準）</div>
+                <div className="text-[9px] text-slate-300 mt-0.5">Bluetoothなしでも音楽と同時OK</div>
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  onUpdateVoiceSettings({ ...voiceSettings, iosAudioSessionMode: 'ambient' });
-                  audioEngine.unlockAudio('ambient');
+                  onUpdateVoiceSettings({
+                    ...voiceSettings,
+                    iosAudioSessionMode: 'playback',
+                    audioSessionPreferenceExplicit: true,
+                  });
+                  audioEngine.unlockAudio('playback');
                 }}
                 className={`p-2 rounded-xl text-left border transition-all ${
-                  voiceSettings.iosAudioSessionMode === 'ambient'
-                    ? 'bg-cyan-500/20 border-cyan-500 text-white'
+                  voiceSettings.iosAudioSessionMode === 'playback'
+                    ? 'bg-amber-500/20 border-amber-500 text-white'
                     : 'bg-slate-950/60 border-slate-800 text-slate-400'
                 }`}
               >
-                <div className="text-[11px] font-bold text-white">Spotify・Apple Music同時再生</div>
-                <div className="text-[9px] text-slate-300 mt-0.5">音楽を止めない（消音解除推奨）</div>
+                <div className="text-[11px] font-bold text-white">消音貫通（アプリ単独）</div>
+                <div className="text-[9px] text-slate-300 mt-0.5">消音でも鳴る（外部音楽は停止）</div>
               </button>
             </div>
           </div>
@@ -314,9 +322,9 @@ export const SmartphoneVoiceGuideModal: React.FC<SmartphoneVoiceGuideModalProps>
                   1
                 </span>
                 <div>
-                  <strong className="text-white">Bluetoothでは鳴るのに本体スピーカーで鳴らない場合</strong>
+                  <strong className="text-white">Bluetoothなしで音楽と同時に本体スピーカーで鳴らすコツ</strong>
                   <p className="text-[10px] text-slate-300 mt-0.5 leading-relaxed">
-                    iPhoneでは「消音モード」がONだと、Spotify同時再生モード（ambient）中は本体スピーカーのみ完全に無音になります（Bluetooth接続時は仕様上鳴ります）。上の<strong className="text-emerald-300">「スマホ本体スピーカー確実発声（標準）」</strong>を選ぶと、消音モードのままでも本体スピーカーから音声が出ます。
+                    「音楽同時再生（標準）」ではBluetoothなしでもSpotify/Apple Musicを止めずに同時再生できますが、iPhoneの<strong className="text-emerald-300">「消音モード」がONだと本体スピーカー側の音声だけ無音</strong>になります（Bluetooth時のみ消音でも鳴ります）。コントロールセンターのベルアイコン（消音モード）をOFFにすると本体スピーカーから両方同時に鳴ります。
                   </p>
                 </div>
               </li>

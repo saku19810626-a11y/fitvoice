@@ -95,7 +95,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   useEffect(() => {
     if (isTimerRunning || isAutoPacing) {
       if (localVoiceSettings.keepScreenAwake) audioEngine.enableWakeLock();
-      audioEngine.configureAudioSession(localVoiceSettings.iosAudioSessionMode || 'playback');
+      audioEngine.configureAudioSession(localVoiceSettings.iosAudioSessionMode || 'ambient');
       audioEngine.ensureAmbientCarrier();
       audioEngine.setConstantVolumeMode(true);
       if (localVoiceSettings.bgmMode && localVoiceSettings.bgmMode !== 'off') {
@@ -123,7 +123,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   // Time Mode Logic
   // ==========================================
   const startTimer = () => {
-    audioEngine.unlockAudio(localVoiceSettings.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(localVoiceSettings.iosAudioSessionMode || 'ambient');
     // If resuming from pause:
     if (timerPhase !== 'idle' && !isTimerRunning) {
       setIsTimerRunning(true);
@@ -199,7 +199,7 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
   };
 
   const pauseTimer = () => {
-    audioEngine.unlockAudio(localVoiceSettings.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(localVoiceSettings.iosAudioSessionMode || 'ambient');
     setIsTimerRunning(false);
     audioEngine.stopBgm();
     if (localVoiceSettings.guidanceAudioMode === 'chime_only') {

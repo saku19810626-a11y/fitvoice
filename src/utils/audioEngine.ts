@@ -474,7 +474,7 @@ class AudioEngine {
   private isBackgroundSessionActive = false;
   private constantVolumeMode = true; // FITVOICE起動中はどんな時も音量を100%完全一定に維持（ダッキング防止）
   private ambientCarrierNode: AudioNode | null = null;
-  private preferredAudioSessionMode: 'playback' | 'ambient' = 'playback';
+  private preferredAudioSessionMode: 'playback' | 'ambient' = 'ambient';
   private silentUnlockAudioEl: HTMLAudioElement | null = null;
 
   constructor() {
@@ -499,13 +499,12 @@ class AudioEngine {
 
   /**
    * Configures W3C Audio Session API for iOS Safari (16.4+) and modern mobile browsers.
-   * - 'playback' (default): Bypasses iPhone hardware Silent/Mute mode so sound ALWAYS plays
-   *   clearly out of the smartphone's built-in speaker as well as Bluetooth speakers.
-   * - 'ambient': Mixes with external Spotify/Apple Music without pausing or ducking them
-   *   (note: obeys iPhone Silent Mode on built-in speaker per iOS specification).
+   * - 'ambient' (default): Mixes cleanly with external Spotify/Apple Music WITHOUT pausing or ducking them,
+   *   both with Bluetooth and without Bluetooth (via iPhone built-in speaker when Silent Mode is OFF).
+   * - 'playback': Bypasses iPhone hardware Silent/Mute mode on built-in speaker (note: pauses external music apps).
    */
   public configureAudioSession(mode?: 'playback' | 'ambient') {
-    const targetMode = mode || this.preferredAudioSessionMode || 'playback';
+    const targetMode = mode || this.preferredAudioSessionMode || 'ambient';
     if (mode) {
       this.preferredAudioSessionMode = mode;
     }
@@ -518,6 +517,17 @@ class AudioEngine {
       try {
         this.silentUnlockAudioEl.pause();
       } catch {}
+    }
+  }
+
+  /**
+   * Lightweight resume helper when returning from Spotify / background tab / route change
+   * without triggering exclusive HTML5 <audio> focus theft.
+   */
+  public resumeIfNeeded(mode?: 'playback' | 'ambient') {
+    this.configureAudioSession(mode);
+    if (this.audioCtx && this.audioCtx.state !== 'running') {
+      this.audioCtx.resume().catch(() => {});
     }
   }
 
@@ -842,6 +852,14 @@ class AudioEngine {
       sfx.gain.setValueAtTime(0.70, this.audioCtx.currentTime);
       sfx.connect(this.masterCompressor);
       this.sfxGainNode = sfx;
+
+      // Auto-recover cleanly if iOS puts AudioContext into 'interrupted' on route change or external music start
+      this.audioCtx.onstatechange = () => {
+        if (this.audioCtx && (this.audioCtx.state as string) === 'interrupted' && this.isUnlocked) {
+          this.configureAudioSession();
+          this.audioCtx.resume().catch(() => {});
+        }
+      };
     }
     if (this.audioCtx.state !== 'running') {
       this.audioCtx.resume().catch(() => {});
@@ -2228,9 +2246,9 @@ class AudioEngine {
     routineVoice?: RoutineVoiceOverride,
     appSettings?: VoiceSettings
   ) {
-    this.unlockAudio();
     const baseSettings = appSettings || StorageService.getVoiceSettings();
     const effective = resolveRoutineVoiceSettings(baseSettings, routineVoice);
+    this.unlockAudio(effective.iosAudioSessionMode || 'ambient');
     const charPreset = getVoicePreset(effective.voiceCharacter);
 
     const cleanName = routineName.trim() || 'トレーニング';
@@ -2807,7 +2825,7 @@ class AudioEngine {
     bgmMode: BgmMode = 'rhythmic',
     onComplete?: (result?: { success: boolean; details: string }) => void
   ) {
-    this.unlockAudio();
+    this.unlockAudio(settings?.iosAudioSessionMode || 'ambient');
     const wasBgmRunning = this.isBgmPlaying();
     const testBgm = bgmMode !== 'off' ? bgmMode : 'rhythmic';
     const testVol = settings.bgmVolume ?? 0.25;
@@ -2922,7 +2940,7 @@ class AudioEngine {
    * Lets users verify that exercise announcements and rep cues cut through background music.
    */
   public testVoiceVolume(volume: number, settings: VoiceSettings) {
-    this.unlockAudio();
+    this.unlockAudio(settings?.iosAudioSessionMode || 'ambient');
     const safeVol = Math.max(0.2, Math.min(2.0, volume));
     this.setMasterVoiceVolume(safeVol);
 

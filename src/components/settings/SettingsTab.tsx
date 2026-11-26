@@ -261,7 +261,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       audioEngine.stopBgm();
       setIsPlayingLiveBgm(false);
     } else {
-      audioEngine.unlockAudio(settings.iosAudioSessionMode || 'playback');
+      audioEngine.unlockAudio(settings.iosAudioSessionMode || 'ambient');
       const targetVol = settings.bgmVolume ?? 0.25;
       audioEngine.startBgm('rhythmic', targetVol);
       setIsPlayingLiveBgm(true);
@@ -278,7 +278,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   };
 
   const handleTestDucking = () => {
-    audioEngine.unlockAudio(settings.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(settings.iosAudioSessionMode || 'ambient');
     setIsPlayingDuckingTest(true);
     setDuckingTestResult(null);
     audioEngine.testMusicDucking(settings, settings.bgmMode || 'rhythmic', (res) => {
@@ -291,7 +291,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const handleTestVoice = (customSettings?: VoiceSettings, customSample?: string) => {
     const target = customSettings || settings;
-    audioEngine.unlockAudio(target.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(target.iosAudioSessionMode || 'ambient');
     setIsPlayingTest(true);
     const sample =
       customSample ||
@@ -331,7 +331,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <button
             type="button"
             onClick={() => {
-              audioEngine.unlockAudio(settings.iosAudioSessionMode || 'playback');
+              audioEngine.unlockAudio(settings.iosAudioSessionMode || 'ambient');
               audioEngine.playCountdownTone(true, settings.soundVolume);
               audioEngine.speak(
                 '次はフロントプランク、30秒です。構えて、3、2、1、スタート！ スマホ音声ガイダンスは正常に動作しています。',
@@ -357,51 +357,51 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           )}
         </div>
 
-        {/* iPhone / Smartphone Built-in Speaker vs External Music Mode Toggle */}
+        {/* iPhone / Smartphone Music Coexistence vs Silent-Bypass Mode Toggle */}
         <div className="bg-slate-950/75 rounded-2xl p-3 border border-slate-800 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-white flex items-center gap-1.5">
               <Headphones className="w-3.5 h-3.5 text-emerald-400" />
               <span>iPhone・スマホ出力モード</span>
             </span>
-            <span className="text-[10px] text-slate-400">本体スピーカー無音対策</span>
+            <span className="text-[10px] text-emerald-400 font-semibold">Bluetoothなしでも音楽同時OK</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => {
-                update({ iosAudioSessionMode: 'playback' });
-                audioEngine.unlockAudio('playback');
+                update({ iosAudioSessionMode: 'ambient', audioSessionPreferenceExplicit: true });
+                audioEngine.unlockAudio('ambient');
               }}
               className={`p-2.5 rounded-xl text-left border transition-all active:scale-[0.98] ${
-                (settings.iosAudioSessionMode || 'playback') === 'playback'
+                (settings.iosAudioSessionMode || 'ambient') === 'ambient'
                   ? 'bg-emerald-500/20 border-emerald-500 text-white ring-1 ring-emerald-500/40'
                   : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
               }`}
             >
-              <div className="text-[11px] font-bold text-white">スマホ本体スピーカー確実発声</div>
-              <div className="text-[9px] text-slate-300 mt-0.5 leading-snug">消音モードでも音が出る・標準</div>
+              <div className="text-[11px] font-bold text-white">音楽同時再生（標準）</div>
+              <div className="text-[9px] text-slate-300 mt-0.5 leading-snug">Spotify等を止めず本体・BT両対応</div>
             </button>
             <button
               type="button"
               onClick={() => {
-                update({ iosAudioSessionMode: 'ambient' });
-                audioEngine.unlockAudio('ambient');
+                update({ iosAudioSessionMode: 'playback', audioSessionPreferenceExplicit: true });
+                audioEngine.unlockAudio('playback');
               }}
               className={`p-2.5 rounded-xl text-left border transition-all active:scale-[0.98] ${
-                settings.iosAudioSessionMode === 'ambient'
-                  ? 'bg-cyan-500/20 border-cyan-500 text-white ring-1 ring-cyan-500/40'
+                settings.iosAudioSessionMode === 'playback'
+                  ? 'bg-amber-500/20 border-amber-500 text-white ring-1 ring-amber-500/40'
                   : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
               }`}
             >
-              <div className="text-[11px] font-bold text-white">Spotify・Apple Music同時再生</div>
-              <div className="text-[9px] text-slate-300 mt-0.5 leading-snug">音楽を止めない（消音解除/BT推奨）</div>
+              <div className="text-[11px] font-bold text-white">消音貫通（アプリ単独）</div>
+              <div className="text-[9px] text-slate-300 mt-0.5 leading-snug">消音でも鳴る（外部音楽は停止）</div>
             </button>
           </div>
           <p className="text-[10px] text-slate-400 leading-relaxed">
-            {(settings.iosAudioSessionMode || 'playback') === 'playback'
-              ? '※ iPhoneの消音モードがONでもスマホ本体スピーカーから確実に声が鳴ります（Spotify等の外部音楽は一時停止する場合があります）。'
-              : '※ Spotify等を止めずに混ぜて鳴らします。iPhone本体スピーカーで鳴らす場合は本体の消音モードをOFFにしてください（Bluetooth時は消音でも鳴ります）。'}
+            {(settings.iosAudioSessionMode || 'ambient') === 'ambient'
+              ? '※ BluetoothなしでもSpotify/Apple Musicを止めず本体スピーカーから同時再生できます。本体スピーカーで声が聞こえない時はiPhoneの「消音モード」をOFFにしてください。'
+              : '※ iPhoneの消音モードがONでも本体スピーカーから確実に声が鳴りますが、iOS仕様によりSpotify等の外部音楽は停止します。'}
           </p>
         </div>
       </div>

@@ -75,13 +75,13 @@ export const MusicVolumeBalanceModal: React.FC<MusicVolumeBalanceModalProps> = (
 
   const handleTestVoice = () => {
     setIsPlayingTest(true);
-    audioEngine.unlockAudio(localSettings.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(localSettings.iosAudioSessionMode || 'ambient');
     audioEngine.testVoiceVolume(currentVoiceVol, { ...localSettings, enabled: true });
     setTimeout(() => setIsPlayingTest(false), 4500);
   };
 
   const handleTestChime = () => {
-    audioEngine.unlockAudio(localSettings.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(localSettings.iosAudioSessionMode || 'ambient');
     audioEngine.playCountdownTone(true, currentSoundVol, 0);
   };
 
@@ -90,7 +90,7 @@ export const MusicVolumeBalanceModal: React.FC<MusicVolumeBalanceModalProps> = (
       audioEngine.stopBgm();
       setIsPlayingBgmTest(false);
     } else {
-      audioEngine.unlockAudio(localSettings.iosAudioSessionMode || 'playback');
+      audioEngine.unlockAudio(localSettings.iosAudioSessionMode || 'ambient');
       audioEngine.startBgm(localSettings.bgmMode || 'rhythmic', currentBgmVol);
       setIsPlayingBgmTest(true);
     }
@@ -431,42 +431,42 @@ export const MusicVolumeBalanceModal: React.FC<MusicVolumeBalanceModalProps> = (
               </div>
             )}
 
-            {/* iOS Speaker vs Spotify Simultaneous Mode */}
+            {/* iOS Music Coexistence vs Silent-Bypass Mode */}
             <div className="pt-2 border-t border-slate-800 space-y-2">
               <div className="text-xs font-bold text-white flex items-center justify-between">
                 <span>iPhone・スマホ出力チャンネル</span>
-                <span className="text-[10px] text-slate-400 font-normal">消音モード対策</span>
+                <span className="text-[10px] text-emerald-400 font-normal">Bluetoothなしでも音楽同時OK</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
-                    updateSetting({ iosAudioSessionMode: 'playback' });
-                    audioEngine.unlockAudio('playback');
+                    updateSetting({ iosAudioSessionMode: 'ambient', audioSessionPreferenceExplicit: true });
+                    audioEngine.unlockAudio('ambient');
                   }}
                   className={`p-2.5 rounded-xl text-left border transition-all active:scale-[0.98] ${
-                    (localSettings.iosAudioSessionMode || 'playback') === 'playback'
+                    (localSettings.iosAudioSessionMode || 'ambient') === 'ambient'
                       ? 'bg-emerald-500/20 border-emerald-500 text-white ring-1 ring-emerald-500/40'
                       : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
                   }`}
                 >
-                  <div className="text-[11px] font-bold text-white">スマホ本体スピーカー確実発声</div>
-                  <div className="text-[9px] text-slate-300 mt-0.5">消音モードでも音が出る・標準</div>
+                  <div className="text-[11px] font-bold text-white">音楽同時再生（標準）</div>
+                  <div className="text-[9px] text-slate-300 mt-0.5">Spotify等を止めない（消音OFFで本体鳴る）</div>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    updateSetting({ iosAudioSessionMode: 'ambient' });
-                    audioEngine.unlockAudio('ambient');
+                    updateSetting({ iosAudioSessionMode: 'playback', audioSessionPreferenceExplicit: true });
+                    audioEngine.unlockAudio('playback');
                   }}
                   className={`p-2.5 rounded-xl text-left border transition-all active:scale-[0.98] ${
-                    localSettings.iosAudioSessionMode === 'ambient'
-                      ? 'bg-cyan-500/20 border-cyan-500 text-white ring-1 ring-cyan-500/40'
+                    localSettings.iosAudioSessionMode === 'playback'
+                      ? 'bg-amber-500/20 border-amber-500 text-white ring-1 ring-amber-500/40'
                       : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
                   }`}
                 >
-                  <div className="text-[11px] font-bold text-white">Spotify・Apple Music同時再生</div>
-                  <div className="text-[9px] text-slate-300 mt-0.5">音楽を止めない（消音解除/BT推奨）</div>
+                  <div className="text-[11px] font-bold text-white">消音貫通（アプリ単独）</div>
+                  <div className="text-[9px] text-slate-300 mt-0.5">消音でも本体鳴る（外部音楽は停止）</div>
                 </button>
               </div>
             </div>

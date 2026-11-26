@@ -87,7 +87,7 @@ export default function App() {
   // Sync iOS audio session mode and unlock Web Audio cleanly on valid user gestures
   useEffect(() => {
     const settings = StorageService.getVoiceSettings();
-    const sessionMode = settings.iosAudioSessionMode || 'playback';
+    const sessionMode = settings.iosAudioSessionMode || 'ambient';
     const mode = settings.bgmMode || 'off';
     const volume = settings.bgmVolume ?? 0.25;
     audioEngine.setAudioSessionMode(sessionMode);
@@ -100,7 +100,7 @@ export default function App() {
 
     const tryStart = () => {
       const latestSettings = StorageService.getVoiceSettings();
-      const currentSessionMode = latestSettings.iosAudioSessionMode || 'playback';
+      const currentSessionMode = latestSettings.iosAudioSessionMode || 'ambient';
       const currentBgmMode = latestSettings.bgmMode || 'off';
       const currentBgmVol = latestSettings.bgmVolume ?? 0.25;
 
@@ -124,14 +124,14 @@ export default function App() {
     window.addEventListener('click', handleGesture, { passive: true });
     window.addEventListener('keydown', handleGesture);
 
-    // Handle return from lock screen, Silent Mode switch, or background tab
+    // Handle return from Spotify/Apple Music, lock screen, Silent Mode switch, or background tab
     const handleVisibility = () => {
       if (!document.hidden) {
         const latestSettings = StorageService.getVoiceSettings();
-        const currentSessionMode = latestSettings.iosAudioSessionMode || 'playback';
+        const currentSessionMode = latestSettings.iosAudioSessionMode || 'ambient';
         const currentBgmMode = latestSettings.bgmMode || 'off';
         const currentBgmVol = latestSettings.bgmVolume ?? 0.25;
-        audioEngine.configureAudioSession(currentSessionMode);
+        audioEngine.resumeIfNeeded(currentSessionMode);
         if (currentBgmMode !== 'off') {
           audioEngine.unlockAudio(currentSessionMode);
           if (!audioEngine.isBgmPlaying()) {
@@ -153,7 +153,7 @@ export default function App() {
   const handleUpdateVoiceSettings = (newSettings: VoiceSettings) => {
     setVoiceSettings(newSettings);
     StorageService.saveVoiceSettings(newSettings);
-    audioEngine.setAudioSessionMode(newSettings.iosAudioSessionMode || 'playback');
+    audioEngine.setAudioSessionMode(newSettings.iosAudioSessionMode || 'ambient');
     audioEngine.setConstantVolumeMode(newSettings.bgmConstantVolume !== false);
     if (newSettings.bgmMode === 'off') {
       audioEngine.stopBgm();
@@ -169,7 +169,7 @@ export default function App() {
   };
 
   const handleStartRoutine = (routine: CustomRoutine) => {
-    audioEngine.unlockAudio(voiceSettings.iosAudioSessionMode || 'playback');
+    audioEngine.unlockAudio(voiceSettings.iosAudioSessionMode || 'ambient');
     setActivePlayingRoutine(routine);
     setIsPlayerOpen(true);
   };
