@@ -84,53 +84,58 @@ export default function App() {
     }
   }, [routines]);
 
-  // Start background music at constant steady volume on FITVOICE launch (if not off)
+  // Sync iOS audio session mode and unlock Web Audio cleanly on valid user gestures
   useEffect(() => {
     const settings = StorageService.getVoiceSettings();
+    const sessionMode = settings.iosAudioSessionMode || 'playback';
     const mode = settings.bgmMode || 'off';
     const volume = settings.bgmVolume ?? 0.25;
-    audioEngine.configureAudioSession();
-    audioEngine.ensureAmbientCarrier();
-    audioEngine.setConstantVolumeMode(true);
+    audioEngine.setAudioSessionMode(sessionMode);
+    audioEngine.setConstantVolumeMode(settings.bgmConstantVolume !== false);
+
+    // If user already has built-in BGM enabled, prepare carrier immediately
+    if (mode !== 'off') {
+      audioEngine.ensureAmbientCarrier();
+    }
 
     const tryStart = () => {
-      audioEngine.configureAudioSession();
-      audioEngine.unlockAudio();
-      audioEngine.ensureAmbientCarrier();
-      if (mode !== 'off') {
-        if (!audioEngine.isBgmPlaying()) {
-          audioEngine.startBgm(mode, volume);
-        }
+      const latestSettings = StorageService.getVoiceSettings();
+      const currentSessionMode = latestSettings.iosAudioSessionMode || 'playback';
+      const currentBgmMode = latestSettings.bgmMode || 'off';
+      const currentBgmVol = latestSettings.bgmVolume ?? 0.25;
+
+      audioEngine.unlockAudio(currentSessionMode);
+      if (currentBgmMode !== 'off' && !audioEngine.isBgmPlaying()) {
+        audioEngine.startBgm(currentBgmMode, currentBgmVol);
       }
     };
 
-    // Attempt immediately if browser already allows audio
-    tryStart();
-
-    // Attach user gesture listeners for mobile browsers requiring first interaction to play audio
+    // Valid iOS Safari / Android Chrome activation gestures (never touchstart/pointerdown which break on scroll)
     const handleGesture = () => {
       tryStart();
-      window.removeEventListener('pointerdown', handleGesture);
-      window.removeEventListener('touchstart', handleGesture);
-      window.removeEventListener('touchend', handleGesture);
-      window.removeEventListener('click', handleGesture);
-      window.removeEventListener('keydown', handleGesture);
+      if (audioEngine.isAudioRunning()) {
+        window.removeEventListener('touchend', handleGesture);
+        window.removeEventListener('click', handleGesture);
+        window.removeEventListener('keydown', handleGesture);
+      }
     };
 
-    window.addEventListener('pointerdown', handleGesture, { once: true });
-    window.addEventListener('touchstart', handleGesture, { once: true });
-    window.addEventListener('touchend', handleGesture, { once: true });
-    window.addEventListener('click', handleGesture, { once: true });
-    window.addEventListener('keydown', handleGesture, { once: true });
+    window.addEventListener('touchend', handleGesture, { passive: true });
+    window.addEventListener('click', handleGesture, { passive: true });
+    window.addEventListener('keydown', handleGesture);
 
-    // Handle return from lock screen or background tab
+    // Handle return from lock screen, Silent Mode switch, or background tab
     const handleVisibility = () => {
       if (!document.hidden) {
-        audioEngine.configureAudioSession();
-        if (mode !== 'off') {
-          audioEngine.unlockAudio();
+        const latestSettings = StorageService.getVoiceSettings();
+        const currentSessionMode = latestSettings.iosAudioSessionMode || 'playback';
+        const currentBgmMode = latestSettings.bgmMode || 'off';
+        const currentBgmVol = latestSettings.bgmVolume ?? 0.25;
+        audioEngine.configureAudioSession(currentSessionMode);
+        if (currentBgmMode !== 'off') {
+          audioEngine.unlockAudio(currentSessionMode);
           if (!audioEngine.isBgmPlaying()) {
-            audioEngine.startBgm(mode, volume);
+            audioEngine.startBgm(currentBgmMode, currentBgmVol);
           }
         }
       }
@@ -138,8 +143,6 @@ export default function App() {
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
-      window.removeEventListener('pointerdown', handleGesture);
-      window.removeEventListener('touchstart', handleGesture);
       window.removeEventListener('touchend', handleGesture);
       window.removeEventListener('click', handleGesture);
       window.removeEventListener('keydown', handleGesture);
@@ -150,6 +153,7 @@ export default function App() {
   const handleUpdateVoiceSettings = (newSettings: VoiceSettings) => {
     setVoiceSettings(newSettings);
     StorageService.saveVoiceSettings(newSettings);
+    audioEngine.setAudioSessionMode(newSettings.iosAudioSessionMode || 'playback');
     audioEngine.setConstantVolumeMode(newSettings.bgmConstantVolume !== false);
     if (newSettings.bgmMode === 'off') {
       audioEngine.stopBgm();
@@ -165,8 +169,7 @@ export default function App() {
   };
 
   const handleStartRoutine = (routine: CustomRoutine) => {
-    audioEngine.configureAudioSession();
-    audioEngine.unlockAudio();
+    audioEngine.unlockAudio(voiceSettings.iosAudioSessionMode || 'playback');
     setActivePlayingRoutine(routine);
     setIsPlayerOpen(true);
   };

@@ -474,43 +474,95 @@ class AudioEngine {
   private isBackgroundSessionActive = false;
   private constantVolumeMode = true; // FITVOICE起動中はどんな時も音量を100%完全一定に維持（ダッキング防止）
   private ambientCarrierNode: AudioNode | null = null;
+  private preferredAudioSessionMode: 'playback' | 'ambient' = 'playback';
+  private silentUnlockAudioEl: HTMLAudioElement | null = null;
 
   constructor() {
+    try {
+      const saved = StorageService.getVoiceSettings();
+      if (saved?.iosAudioSessionMode === 'ambient' || saved?.iosAudioSessionMode === 'playback') {
+        this.preferredAudioSessionMode = saved.iosAudioSessionMode;
+      }
+    } catch {}
     this.configureAudioSession();
     this.initVoices();
   }
 
+  public setAudioSessionMode(mode: 'playback' | 'ambient') {
+    this.preferredAudioSessionMode = mode;
+    this.configureAudioSession(mode);
+  }
+
+  public getAudioSessionMode(): 'playback' | 'ambient' {
+    return this.preferredAudioSessionMode;
+  }
+
   /**
    * Configures W3C Audio Session API for iOS Safari (16.4+) and modern mobile browsers.
-   * Enforces 'ambient' session type so that Web Audio and external background audio
-   * mix seamlessly WITHOUT any ducking, dipping, or volume surging.
+   * - 'playback' (default): Bypasses iPhone hardware Silent/Mute mode so sound ALWAYS plays
+   *   clearly out of the smartphone's built-in speaker as well as Bluetooth speakers.
+   * - 'ambient': Mixes with external Spotify/Apple Music without pausing or ducking them
+   *   (note: obeys iPhone Silent Mode on built-in speaker per iOS specification).
    */
-  public configureAudioSession() {
+  public configureAudioSession(mode?: 'playback' | 'ambient') {
+    const targetMode = mode || this.preferredAudioSessionMode || 'playback';
+    if (mode) {
+      this.preferredAudioSessionMode = mode;
+    }
     if (typeof navigator !== 'undefined' && 'audioSession' in navigator) {
       try {
-        (navigator as any).audioSession.type = 'ambient';
+        (navigator as any).audioSession.type = targetMode;
+      } catch {}
+    }
+    if (targetMode === 'ambient' && this.silentUnlockAudioEl) {
+      try {
+        this.silentUnlockAudioEl.pause();
       } catch {}
     }
   }
 
   /**
+   * Plays a tiny 1-frame silent PCM WAV on an HTMLAudioElement during a user gesture
+   * when in 'playback' mode. On iOS Safari & Home-Screen PWAs, this guarantees the hardware
+   * audio route switches from the muted Ringer channel to the Media Speaker channel immediately.
+   */
+  private triggerSilentSpeakerUnlock() {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    if (this.preferredAudioSessionMode !== 'playback') return;
+    try {
+      if (!this.silentUnlockAudioEl) {
+        const wavDataUri =
+          'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+        const el = new Audio(wavDataUri);
+        el.setAttribute('playsinline', '');
+        el.preload = 'auto';
+        el.volume = 0.01;
+        el.loop = false;
+        this.silentUnlockAudioEl = el;
+      }
+      this.silentUnlockAudioEl.currentTime = 0;
+      const p = this.silentUnlockAudioEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
+      }
+    } catch {}
+  }
+
+  /**
    * Maintains an active inaudible ambient carrier in Web Audio API.
-   * Pins iOS Safari and Android Chrome audio sessions to 'ambient' continuously,
-   * completely preventing background music from ducking or surging between countdowns or intervals.
+   * Keeps the iOS/Android CoreAudio pipeline awake and prevents volume pumping between countdowns.
    */
   public ensureAmbientCarrier() {
     if (typeof window === 'undefined') return;
     try {
       this.configureAudioSession();
       const ctx = this.getAudioContext();
-      if (ctx.state === 'suspended') {
+      if (ctx.state !== 'running') {
         ctx.resume().catch(() => {});
       }
       if (!this.ambientCarrierNode) {
         // Continuous inaudible ultra-low carrier (-90.5 dB) keeps WebKit/Android CoreAudio output bus
         // continuously active without going into sleep/idle power-saving mode.
-        // Because the audio bus never transitions between sleep and wake,
-        // hardware AGC renegotiation and volume ducking/pumping on mobile devices are completely eliminated.
         const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
         const channelData = buffer.getChannelData(0);
         channelData.fill(0.0);
@@ -562,7 +614,7 @@ class AudioEngine {
     this.isPreloadingClips = true;
     try {
       const ctx = this.getAudioContext();
-      if (ctx.state === 'suspended') {
+      if (ctx.state !== 'running') {
         await ctx.resume().catch(() => {});
       }
       const priorityKeys = [
@@ -595,20 +647,25 @@ class AudioEngine {
     }
   }
 
+  public isAudioRunning(): boolean {
+    return !!this.audioCtx && this.audioCtx.state === 'running';
+  }
+
   /**
    * Unlock Web Audio API and Speech Synthesis for mobile Safari/Chrome on user gesture.
    * Plays a 1-sample silent Web Audio buffer synchronously to immediately engage the
    * smartphone hardware audio output bus during the direct user gesture.
    */
-  public unlockAudio() {
-    this.configureAudioSession();
-    this.ensureAmbientCarrier();
+  public unlockAudio(sessionMode?: 'playback' | 'ambient') {
+    this.configureAudioSession(sessionMode);
     if (typeof window === 'undefined') return;
     try {
+      this.triggerSilentSpeakerUnlock();
       const ctx = this.getAudioContext();
-      if (ctx.state === 'suspended') {
+      if (ctx.state !== 'running') {
         ctx.resume().catch(() => {});
       }
+      this.ensureAmbientCarrier();
 
       // Synchronously fire a 1-sample silent buffer on user gesture.
       // This is the gold-standard iOS Safari Web Audio unlock technique:
@@ -786,7 +843,7 @@ class AudioEngine {
       sfx.connect(this.masterCompressor);
       this.sfxGainNode = sfx;
     }
-    if (this.audioCtx.state === 'suspended') {
+    if (this.audioCtx.state !== 'running') {
       this.audioCtx.resume().catch(() => {});
     }
     return this.audioCtx;
@@ -1290,10 +1347,10 @@ class AudioEngine {
     const mySeqId = this.speechSeqId;
 
     try {
-      this.configureAudioSession();
+      this.configureAudioSession(settings?.iosAudioSessionMode);
       this.ensureAmbientCarrier();
       const ctx = this.getAudioContext();
-      if (ctx.state === 'suspended') {
+      if (ctx.state !== 'running') {
         await ctx.resume().catch(() => {});
       }
 
@@ -1416,10 +1473,10 @@ class AudioEngine {
     }
     const mySeqId = this.speechSeqId;
     try {
-      this.configureAudioSession();
+      this.configureAudioSession(settings?.iosAudioSessionMode);
       this.ensureAmbientCarrier();
       const ctx = this.getAudioContext();
-      if (ctx.state === 'suspended') {
+      if (ctx.state !== 'running') {
         await ctx.resume().catch(() => {});
       }
 
@@ -1619,8 +1676,12 @@ class AudioEngine {
 
   public playTone(freq: number, durationMs: number, type: OscillatorType = 'sine', volume = 0.5) {
     try {
+      this.configureAudioSession();
       this.ensureAmbientCarrier();
       const ctx = this.getAudioContext();
+      if (ctx.state !== 'running') {
+        ctx.resume().catch(() => {});
+      }
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -1710,8 +1771,8 @@ class AudioEngine {
   public playWorkoutCompleteSound(volume = 0.8) {
     try {
       const ctx = this.getAudioContext();
-      if (ctx.state === 'suspended') {
-        ctx.resume();
+      if (ctx.state !== 'running') {
+        ctx.resume().catch(() => {});
       }
 
       const now = ctx.currentTime;
@@ -1878,7 +1939,7 @@ class AudioEngine {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     try {
-      this.configureAudioSession();
+      this.configureAudioSession(settings?.iosAudioSessionMode);
       this.ensureAmbientCarrier();
 
       // iOS Safari background pause fix
@@ -2306,7 +2367,7 @@ class AudioEngine {
 
     try {
       const ctx = this.getAudioContext();
-      if (ctx.state === 'suspended') {
+      if (ctx.state !== 'running') {
         ctx.resume().catch(() => {});
       }
 

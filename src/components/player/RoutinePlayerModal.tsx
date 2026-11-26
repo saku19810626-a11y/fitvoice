@@ -138,9 +138,9 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   useEffect(() => {
     if (!isOpen || !routine || routine.items.length === 0) return;
 
-    audioEngine.configureAudioSession();
-    audioEngine.unlockAudio();
-    audioEngine.ensureAmbientCarrier();
+    const sessionMode = effectiveVoiceSettings.iosAudioSessionMode || 'playback';
+    audioEngine.setAudioSessionMode(sessionMode);
+    audioEngine.unlockAudio(sessionMode);
 
     if (effectiveVoiceSettings.keepScreenAwake) {
       audioEngine.enableWakeLock();
@@ -201,8 +201,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   };
 
   const startItem = (itemIdx: number, setNum: number, item: RoutineExerciseItem) => {
-    audioEngine.configureAudioSession();
-    audioEngine.unlockAudio();
+    audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'playback');
     clearTransitionTimer();
     if (timerRef.current) clearInterval(timerRef.current);
 
@@ -754,7 +753,7 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   };
 
   const togglePause = () => {
-    audioEngine.unlockAudio();
+    audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'playback');
     const willPause = !isPaused;
     setIsPaused(willPause);
     if (effectiveVoiceSettings.guidanceAudioMode === 'chime_only' || effectiveVoiceSettings.guidanceAudioMode === 'music_priority') {
@@ -1028,12 +1027,51 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           {/* Live Test Button */}
           <button
             type="button"
-            onClick={() => audioEngine.testVoiceVolume(currentVoiceVolume, effectiveVoiceSettings)}
+            onClick={() => {
+              audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'playback');
+              audioEngine.testVoiceVolume(currentVoiceVolume, effectiveVoiceSettings);
+            }}
             className="w-full h-9 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-98 shadow-sm"
           >
             <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
             <span>🔊 試聴テスト（音楽を流しながら音量を確認）</span>
           </button>
+
+          {/* Compact iOS Speaker / Spotify Toggle */}
+          <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.unlockAudio('playback');
+                const updated = { ...voiceSettings, iosAudioSessionMode: 'playback' as const };
+                onUpdateVoiceSettings?.(updated);
+                StorageService.saveVoiceSettings(updated);
+              }}
+              className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border transition-all ${
+                (voiceSettings.iosAudioSessionMode || 'playback') === 'playback'
+                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                  : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
+              }`}
+            >
+              📱 本体でも鳴らす (標準)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.unlockAudio('ambient');
+                const updated = { ...voiceSettings, iosAudioSessionMode: 'ambient' as const };
+                onUpdateVoiceSettings?.(updated);
+                StorageService.saveVoiceSettings(updated);
+              }}
+              className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border transition-all ${
+                voiceSettings.iosAudioSessionMode === 'ambient'
+                  ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300'
+                  : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
+              }`}
+            >
+              🎧 Spotify同時再生
+            </button>
+          </div>
 
           {/* Link to Full Music Volume Balance Modal */}
           <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">

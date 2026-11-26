@@ -355,6 +355,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   bgmConstantVolume: true, // FITVOICE起動中は常に完全一定音量モード（ゼロダッキング）
   guidanceAudioMode: 'webaudio_voice', // Web Audio固定ボイス（Spotify等の音楽音量変動ゼロ・推奨）
   announceExerciseNameInWebAudioMode: true, // 種目名（次はフロントプランク等）を確実に音声読み上げ
+  iosAudioSessionMode: 'playback', // スマホ本体スピーカー確実発声（消音モードでも音が出る・推奨）
   bgmMode: 'off',
   bgmVolume: 0.25,
 };
@@ -638,6 +639,9 @@ export class StorageService {
       }
       if (parsed.voiceCharacter === undefined) {
         parsed.voiceCharacter = 'natural';
+      }
+      if (!parsed.iosAudioSessionMode) {
+        parsed.iosAudioSessionMode = 'playback';
       }
       return { ...DEFAULT_VOICE_SETTINGS, ...parsed };
     } catch {

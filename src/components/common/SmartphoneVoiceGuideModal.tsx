@@ -42,7 +42,7 @@ export const SmartphoneVoiceGuideModal: React.FC<SmartphoneVoiceGuideModalProps>
     }
 
     // Synchronously unlock AudioContext on user gesture
-    audioEngine.unlockAudio();
+    audioEngine.unlockAudio(voiceSettings.iosAudioSessionMode || 'playback');
     audioEngine.playCountdownTone(true, voiceSettings.soundVolume);
 
     audioEngine.speak(
@@ -177,6 +177,39 @@ export const SmartphoneVoiceGuideModal: React.FC<SmartphoneVoiceGuideModalProps>
               <Volume2 className="w-4 h-4" />
               <span>{isPlayingTest ? '音声を再生中...' : '音声ガイダンスをテスト再生する'}</span>
             </button>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateVoiceSettings({ ...voiceSettings, iosAudioSessionMode: 'playback' });
+                  audioEngine.unlockAudio('playback');
+                }}
+                className={`p-2 rounded-xl text-left border transition-all ${
+                  (voiceSettings.iosAudioSessionMode || 'playback') === 'playback'
+                    ? 'bg-emerald-500/20 border-emerald-500 text-white'
+                    : 'bg-slate-950/60 border-slate-800 text-slate-400'
+                }`}
+              >
+                <div className="text-[11px] font-bold text-white">スマホ本体スピーカー確実発声</div>
+                <div className="text-[9px] text-slate-300 mt-0.5">消音モードでも鳴る（標準）</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateVoiceSettings({ ...voiceSettings, iosAudioSessionMode: 'ambient' });
+                  audioEngine.unlockAudio('ambient');
+                }}
+                className={`p-2 rounded-xl text-left border transition-all ${
+                  voiceSettings.iosAudioSessionMode === 'ambient'
+                    ? 'bg-cyan-500/20 border-cyan-500 text-white'
+                    : 'bg-slate-950/60 border-slate-800 text-slate-400'
+                }`}
+              >
+                <div className="text-[11px] font-bold text-white">Spotify・Apple Music同時再生</div>
+                <div className="text-[9px] text-slate-300 mt-0.5">音楽を止めない（消音解除推奨）</div>
+              </button>
+            </div>
           </div>
 
           {/* Device Readiness Diagnostics */}
@@ -281,9 +314,9 @@ export const SmartphoneVoiceGuideModal: React.FC<SmartphoneVoiceGuideModalProps>
                   1
                 </span>
                 <div>
-                  <strong className="text-white">マナーモード（サイレントスイッチ）の解除</strong>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    iPhoneの側面にある消音スイッチがオレンジ色（消音）になっていると、ブラウザの音声がミュートされます。スイッチをON（着信音モード）にしてください。
+                  <strong className="text-white">Bluetoothでは鳴るのに本体スピーカーで鳴らない場合</strong>
+                  <p className="text-[10px] text-slate-300 mt-0.5 leading-relaxed">
+                    iPhoneでは「消音モード」がONだと、Spotify同時再生モード（ambient）中は本体スピーカーのみ完全に無音になります（Bluetooth接続時は仕様上鳴ります）。上の<strong className="text-emerald-300">「スマホ本体スピーカー確実発声（標準）」</strong>を選ぶと、消音モードのままでも本体スピーカーから音声が出ます。
                   </p>
                 </div>
               </li>

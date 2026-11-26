@@ -75,13 +75,13 @@ export const MusicVolumeBalanceModal: React.FC<MusicVolumeBalanceModalProps> = (
 
   const handleTestVoice = () => {
     setIsPlayingTest(true);
-    audioEngine.unlockAudio();
+    audioEngine.unlockAudio(localSettings.iosAudioSessionMode || 'playback');
     audioEngine.testVoiceVolume(currentVoiceVol, { ...localSettings, enabled: true });
     setTimeout(() => setIsPlayingTest(false), 4500);
   };
 
   const handleTestChime = () => {
-    audioEngine.unlockAudio();
+    audioEngine.unlockAudio(localSettings.iosAudioSessionMode || 'playback');
     audioEngine.playCountdownTone(true, currentSoundVol, 0);
   };
 
@@ -90,9 +90,7 @@ export const MusicVolumeBalanceModal: React.FC<MusicVolumeBalanceModalProps> = (
       audioEngine.stopBgm();
       setIsPlayingBgmTest(false);
     } else {
-      audioEngine.unlockAudio();
-      audioEngine.configureAudioSession();
-      audioEngine.ensureAmbientCarrier();
+      audioEngine.unlockAudio(localSettings.iosAudioSessionMode || 'playback');
       audioEngine.startBgm(localSettings.bgmMode || 'rhythmic', currentBgmVol);
       setIsPlayingBgmTest(true);
     }
@@ -432,6 +430,46 @@ export const MusicVolumeBalanceModal: React.FC<MusicVolumeBalanceModalProps> = (
                 </div>
               </div>
             )}
+
+            {/* iOS Speaker vs Spotify Simultaneous Mode */}
+            <div className="pt-2 border-t border-slate-800 space-y-2">
+              <div className="text-xs font-bold text-white flex items-center justify-between">
+                <span>iPhone・スマホ出力チャンネル</span>
+                <span className="text-[10px] text-slate-400 font-normal">消音モード対策</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateSetting({ iosAudioSessionMode: 'playback' });
+                    audioEngine.unlockAudio('playback');
+                  }}
+                  className={`p-2.5 rounded-xl text-left border transition-all active:scale-[0.98] ${
+                    (localSettings.iosAudioSessionMode || 'playback') === 'playback'
+                      ? 'bg-emerald-500/20 border-emerald-500 text-white ring-1 ring-emerald-500/40'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="text-[11px] font-bold text-white">スマホ本体スピーカー確実発声</div>
+                  <div className="text-[9px] text-slate-300 mt-0.5">消音モードでも音が出る・標準</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateSetting({ iosAudioSessionMode: 'ambient' });
+                    audioEngine.unlockAudio('ambient');
+                  }}
+                  className={`p-2.5 rounded-xl text-left border transition-all active:scale-[0.98] ${
+                    localSettings.iosAudioSessionMode === 'ambient'
+                      ? 'bg-cyan-500/20 border-cyan-500 text-white ring-1 ring-cyan-500/40'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="text-[11px] font-bold text-white">Spotify・Apple Music同時再生</div>
+                  <div className="text-[9px] text-slate-300 mt-0.5">音楽を止めない（消音解除/BT推奨）</div>
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* Section 4: Built-in Workout BGM Volume (Internal BGM) */}
