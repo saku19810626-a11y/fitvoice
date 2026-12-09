@@ -927,206 +927,106 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           </div>
         </div>
 
-      {/* Voice Volume & Booster Drawer / Overlay in Player */}
+      {/* かんたん音声設定（音楽の流し方 / カウントの声の大きさ） */}
       {showVoiceVolumeModal && (
-        <div className="w-full max-w-md mx-auto my-2 p-3.5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 border border-emerald-500/40 shadow-2xl space-y-3 animate-in fade-in slide-in-from-top-2">
+        <div className="w-full max-w-md mx-auto my-2 p-4 rounded-2xl bg-slate-900 border border-emerald-500/30 space-y-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                <Volume2 className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <span>音声ガイドの音量調整</span>
-                  <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                    {Math.round(currentVoiceVolume * 100)}%
-                  </span>
-                  {currentVoiceVolume >= 1.5 ? (
-                    <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded font-bold border border-amber-500/30">
-                      特大ブースト
-                    </span>
-                  ) : currentVoiceVolume >= 1.2 ? (
-                    <span className="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded font-bold border border-emerald-500/30">
-                      音楽に最適(推奨)
-                    </span>
-                  ) : null}
-                </div>
-                <div className="text-[10px] text-slate-400">
-                  音楽（Spotify等）を流していても声がはっきり通るよう調整できます
-                </div>
-              </div>
-            </div>
+            <div className="text-lg font-bold text-white">音楽とカウントの設定</div>
             <button
               type="button"
               onClick={() => setShowVoiceVolumeModal(false)}
-              className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
+              className="p-2.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
+              aria-label="閉じる"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Quick preset chips */}
-          <div className="space-y-1">
-            <div className="text-[10px] text-slate-400 font-semibold">ワンタップ音量プリセット:</div>
-            <div className="grid grid-cols-6 gap-1">
+          <div className="space-y-2">
+            <div className="text-sm font-bold text-slate-200">① 音楽の流し方</div>
+            {([
+              { mode: 'duck', title: '🔉 音楽を自動で下げる', desc: 'Spotifyなどを流したまま、トレーニング中は音楽を小さくしてカウントを聞きやすくします（おすすめ）' },
+              { mode: 'ambient', title: '🎵 音楽をそのまま流す', desc: '音楽の大きさは変えません' },
+              { mode: 'playback', title: '📱 マナーモードでも声を出す', desc: '音楽は止まります（音楽なしで使う時向け）' },
+            ] as const).map((opt) => {
+              const selected = (effectiveVoiceSettings.iosAudioSessionMode || 'ambient') === opt.mode;
+              return (
+                <button
+                  key={opt.mode}
+                  type="button"
+                  onClick={() => {
+                    const updated = {
+                      ...voiceSettings,
+                      iosAudioSessionMode: opt.mode,
+                      audioSessionPreferenceExplicit: true,
+                    };
+                    onUpdateVoiceSettings?.(updated);
+                    StorageService.saveVoiceSettings(updated);
+                    audioEngine.unlockAudio(opt.mode);
+                  }}
+                  className={`w-full text-left p-3 rounded-xl border-2 transition-all active:scale-[0.98] ${
+                    selected
+                      ? 'bg-emerald-500/15 border-emerald-500'
+                      : 'bg-slate-950/70 border-slate-800'
+                  }`}
+                >
+                  <div className={`text-base font-bold ${selected ? 'text-emerald-300' : 'text-slate-200'}`}>
+                    {selected ? '✓ ' : ''}{opt.title}
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">{opt.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-sm font-bold text-slate-200">② カウントの声の大きさ</div>
+            <div className="grid grid-cols-3 gap-2">
               {[
-                { v: 0.5, label: '50%' },
-                { v: 0.8, label: '80%' },
-                { v: 1.0, label: '100%' },
-                { v: 1.2, label: '120%推' },
-                { v: 1.5, label: '150%大' },
-                { v: 2.0, label: '200%特' },
+                { v: 1.0, label: '標準' },
+                { v: 1.2, label: '大きめ' },
+                { v: 1.5, label: '特大' },
               ].map((chip) => (
                 <button
                   key={chip.v}
                   type="button"
                   onClick={() => handleVolumeChange(chip.v)}
-                  className={`py-1.5 rounded-xl text-[10px] font-bold transition-all active:scale-95 ${
-                    Math.abs(currentVoiceVolume - chip.v) < 0.03
-                      ? 'bg-emerald-500 text-slate-950 shadow-md font-black'
-                      : 'bg-slate-950/70 hover:bg-slate-800 text-slate-300 border border-slate-800'
+                  className={`h-12 rounded-xl text-base font-bold transition-all active:scale-95 ${
+                    Math.abs(currentVoiceVolume - chip.v) < 0.06
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-slate-950/70 text-slate-300 border border-slate-800'
                   }`}
                 >
                   {chip.label}
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'ambient');
+                audioEngine.testVoiceVolume(currentVoiceVolume, effectiveVoiceSettings);
+              }}
+              className="w-full h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-base font-bold flex items-center justify-center gap-2 active:scale-[0.98]"
+            >
+              <Volume2 className="w-5 h-5" />
+              <span>声を試し聞きする</span>
+            </button>
           </div>
 
-          {/* Fine adjust Slider & Buttons */}
-          <div className="space-y-1 pt-1">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleVolumeChange(currentVoiceVolume - 0.1)}
-                className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-bold active:scale-95"
-                title="10%下げる"
-              >
-                -10%
-              </button>
-              <input
-                type="range"
-                min="0.20"
-                max="2.00"
-                step="0.05"
-                value={currentVoiceVolume}
-                onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                className="flex-1 accent-emerald-500 cursor-pointer h-2 bg-slate-800 rounded-lg"
-              />
-              <button
-                type="button"
-                onClick={() => handleVolumeChange(currentVoiceVolume + 0.1)}
-                className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:bg-slate-800 text-emerald-300 text-xs font-bold active:scale-95"
-                title="10%上げる"
-              >
-                +10%
-              </button>
-            </div>
-            <div className="flex justify-between text-[9px] text-slate-500 font-mono px-1">
-              <span>20% (小)</span>
-              <span>100% (標準)</span>
-              <span className="text-emerald-400 font-bold">120% (音楽時推奨)</span>
-              <span>200% (特大)</span>
-            </div>
-          </div>
-
-          {/* Live Test Button */}
           <button
             type="button"
             onClick={() => {
-              audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'ambient');
-              audioEngine.testVoiceVolume(currentVoiceVolume, effectiveVoiceSettings);
+              setShowVoiceVolumeModal(false);
+              setShowFullVolumeBalanceModal(true);
             }}
-            className="w-full h-9 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-98 shadow-sm"
+            className="w-full py-2 text-sm text-cyan-300 font-semibold"
           >
-            <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>🔊 試聴テスト（音楽を流しながら音量を確認）</span>
+            くわしい音量設定を開く ›
           </button>
-
-          {/* Compact iOS Music Coexistence / Silent-Bypass Toggle */}
-          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
-            <button
-              type="button"
-              onClick={() => {
-                const updated = {
-                  ...voiceSettings,
-                  iosAudioSessionMode: 'duck' as const,
-                  audioSessionPreferenceExplicit: true,
-                };
-                onUpdateVoiceSettings?.(updated);
-                StorageService.saveVoiceSettings(updated);
-                audioEngine.unlockAudio('duck');
-              }}
-              className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border transition-all ${
-                voiceSettings.iosAudioSessionMode === 'duck'
-                  ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300'
-                  : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
-              }`}
-            >
-              🔉 音楽を下げる
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                audioEngine.unlockAudio('ambient');
-                const updated = {
-                  ...voiceSettings,
-                  iosAudioSessionMode: 'ambient' as const,
-                  audioSessionPreferenceExplicit: true,
-                };
-                onUpdateVoiceSettings?.(updated);
-                StorageService.saveVoiceSettings(updated);
-              }}
-              className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border transition-all ${
-                (voiceSettings.iosAudioSessionMode || 'ambient') === 'ambient'
-                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
-                  : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
-              }`}
-            >
-              🎵 音楽同時再生 (標準)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                audioEngine.unlockAudio('playback');
-                const updated = {
-                  ...voiceSettings,
-                  iosAudioSessionMode: 'playback' as const,
-                  audioSessionPreferenceExplicit: true,
-                };
-                onUpdateVoiceSettings?.(updated);
-                StorageService.saveVoiceSettings(updated);
-              }}
-              className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border transition-all ${
-                voiceSettings.iosAudioSessionMode === 'playback'
-                  ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                  : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
-              }`}
-            >
-              📱 消音貫通 (単独)
-            </button>
-          </div>
-
-          {/* Link to Full Music Volume Balance Modal */}
-          <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
-            <span className="text-[10px] text-slate-400">Spotify・効果音・BGMの個別調整</span>
-            <button
-              type="button"
-              onClick={() => {
-                setShowVoiceVolumeModal(false);
-                setShowFullVolumeBalanceModal(true);
-              }}
-              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-850 text-cyan-300 font-bold text-[10px] border border-slate-800 flex items-center gap-1 active:scale-95 transition-all"
-            >
-              <Sliders className="w-3 h-3 text-cyan-400" />
-              <span>詳細音量バランス設定...</span>
-            </button>
-          </div>
         </div>
       )}
 
-      {/* Progress Bar */}
       <div className="w-full max-w-md mx-auto h-1.5 bg-slate-900 rounded-full overflow-hidden my-2">
         <div
           className="h-full bg-emerald-500 transition-all duration-300"
