@@ -71,10 +71,15 @@ export function getOrCreateSyncKey(): string {
     return existing;
   }
 
-  // 3. Default shared primary key for all user devices: 'fit-main'
-  const defaultKey = 'fit-main';
-  localStorage.setItem(SYNC_KEY_STORAGE, defaultKey);
-  return defaultKey;
+  // 3. New device: create a personal random key so that each user has their own data.
+  //    (Devices that already saved a key, e.g. 'fit-main', keep using it.)
+  //    To sync another device, use the QR code / ?syncKey= link.
+  const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+  const rand = new Uint32Array(8);
+  crypto.getRandomValues(rand);
+  const newKey = 'fit-' + Array.from(rand, (n) => chars[n % chars.length]).join('');
+  localStorage.setItem(SYNC_KEY_STORAGE, newKey);
+  return newKey;
 }
 
 export function setCustomSyncKey(key: string): boolean {
@@ -271,17 +276,6 @@ export class CloudSyncService {
         updatedAt: now,
       });
       await setDoc(syncDocRef, payload, { merge: false });
-
-      // CRITICAL: Always mirror to 'fit-main' so that smartphones opening via plain URL without ?syncKey=
-      // will also immediately receive the user's latest routines!
-      if (syncKey !== 'fit-main') {
-        try {
-          const mainDocRef = doc(db, 'sync_routines', 'fit-main');
-          await setDoc(mainDocRef, { ...payload, syncKey: 'fit-main' }, { merge: false });
-        } catch (mirrorErr) {
-          console.warn('Mirroring to fit-main warning:', mirrorErr);
-        }
-      }
 
       localStorage.setItem(LAST_SYNC_TS_STORAGE, String(now));
       StorageService.setLastLocalEditTime(now);
