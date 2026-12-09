@@ -62,7 +62,8 @@ export interface VoiceSettings {
   bgmConstantVolume?: boolean; // バックグラウンド音楽を一定音量で維持（ダッキング無効化モード）
   guidanceAudioMode?: 'webaudio_voice' | 'music_priority' | 'tts_speech' | 'chime_only'; // 'webaudio_voice' (Web Audio声のガイダンス) | 'music_priority' (互換) | 'tts_speech' (端末合成音声読み上げ) | 'chime_only' (チャイム音のみ)
   announceExerciseNameInWebAudioMode?: boolean; // Web Audio音声モード時にも種目開始時に種目名を読み上げるか (デフォルト: true)
-  iosAudioSessionMode?: 'playback' | 'ambient'; // 'ambient': Spotify/Apple Music同時再生(Bluetoothなしでも消音OFFで本体スピーカー再生・標準) | 'playback': 消音モード貫通(外部音楽は停止)
+  iosAudioSessionMode?: 'playback' | 'ambient' | 'duck'; // 'duck': 外部音楽をトレーニング中だけ自動で小さくする
+  // // 'ambient': Spotify/Apple Music同時再生(Bluetoothなしでも消音OFFで本体スピーカー再生・標準) | 'playback': 消音モード貫通(外部音楽は停止)
   audioSessionPreferenceExplicit?: boolean; // ユーザーが手動で出力モードを選択済みかどうか
   bgmMode?: BgmMode; // 内蔵ワークアウトBGM ('off' | 'lofi' | 'rhythmic' | 'electronic' | 'ambient')
   bgmVolume?: number; // 内蔵BGM音量 0.05 - 0.5 (デフォルト: 0.25)
