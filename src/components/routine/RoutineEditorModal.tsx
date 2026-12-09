@@ -108,6 +108,20 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
 
   // Synchronize form state whenever isOpen or routine prop changes
+  // 編集画面を開いている間は背面のスクロールを固定（スマホでの表示のぶれ防止）
+  useEffect(() => {
+    if (!isOpen) return;
+    const { body, documentElement: html } = document;
+    const prevBody = body.style.overflow;
+    const prevHtml = html.style.overflow;
+    body.style.overflow = 'hidden';
+    html.style.overflow = 'hidden';
+    return () => {
+      body.style.overflow = prevBody;
+      html.style.overflow = prevHtml;
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (isOpen) {
       setIsConfirmDeleteOpen(false);
@@ -435,7 +449,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-stretch sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-slate-900 sm:bg-slate-950/80 sm:backdrop-blur-sm flex items-stretch overscroll-none sm:items-center justify-center p-0 sm:p-4"
       style={{
         paddingTop: 'env(safe-area-inset-top, 0px)',
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
@@ -536,7 +550,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-5" style={{ WebkitOverflowScrolling: 'touch' }}>
           {/* Routine Name & Description */}
           <div className="space-y-3 bg-slate-950/60 p-4 rounded-2xl border border-slate-850">
             <div>
