@@ -474,13 +474,14 @@ class AudioEngine {
   private isBackgroundSessionActive = false;
   private constantVolumeMode = true; // FITVOICE起動中はどんな時も音量を100%完全一定に維持（ダッキング防止）
   private ambientCarrierNode: AudioNode | null = null;
-  private preferredAudioSessionMode: 'playback' | 'ambient' = 'ambient';
+  private preferredAudioSessionMode: 'playback' | 'ambient' | 'duck' = 'ambient';
+  private workoutActive = false;
   private silentUnlockAudioEl: HTMLAudioElement | null = null;
 
   constructor() {
     try {
       const saved = StorageService.getVoiceSettings();
-      if (saved?.iosAudioSessionMode === 'ambient' || saved?.iosAudioSessionMode === 'playback') {
+      if (saved?.iosAudioSessionMode === 'ambient' || saved?.iosAudioSessionMode === 'playback' || saved?.iosAudioSessionMode === 'duck') {
         this.preferredAudioSessionMode = saved.iosAudioSessionMode;
       }
     } catch {}
@@ -488,12 +489,19 @@ class AudioEngine {
     this.initVoices();
   }
 
-  public setAudioSessionMode(mode: 'playback' | 'ambient') {
+  /** トレーニング実行中かどうか（'duck' モード時に外部音楽を下げ続けるために使用） */
+  public setWorkoutActive(active: boolean) {
+    if (this.workoutActive === active) return;
+    this.workoutActive = active;
+    if (this.preferredAudioSessionMode === 'duck') this.configureAudioSession();
+  }
+
+  public setAudioSessionMode(mode: 'playback' | 'ambient' | 'duck') {
     this.preferredAudioSessionMode = mode;
     this.configureAudioSession(mode);
   }
 
-  public getAudioSessionMode(): 'playback' | 'ambient' {
+  public getAudioSessionMode(): 'playback' | 'ambient' | 'duck' {
     return this.preferredAudioSessionMode;
   }
 
@@ -503,17 +511,20 @@ class AudioEngine {
    *   both with Bluetooth and without Bluetooth (via iPhone built-in speaker when Silent Mode is OFF).
    * - 'playback': Bypasses iPhone hardware Silent/Mute mode on built-in speaker (note: pauses external music apps).
    */
-  public configureAudioSession(mode?: 'playback' | 'ambient') {
+  public configureAudioSession(mode?: 'playback' | 'ambient' | 'duck') {
     const targetMode = mode || this.preferredAudioSessionMode || 'ambient';
     if (mode) {
       this.preferredAudioSessionMode = mode;
     }
     if (typeof navigator !== 'undefined' && 'audioSession' in navigator) {
       try {
-        (navigator as any).audioSession.type = targetMode;
+        // 'duck': トレーニング中は 'transient' にしてOSに外部音楽を下げてもらい、それ以外は 'ambient' に戻す
+        const sessionType =
+          targetMode === 'duck' ? (this.workoutActive ? 'transient' : 'ambient') : targetMode;
+        (navigator as any).audioSession.type = sessionType;
       } catch {}
     }
-    if (targetMode === 'ambient' && this.silentUnlockAudioEl) {
+    if (targetMode !== 'playback' && this.silentUnlockAudioEl) {
       try {
         this.silentUnlockAudioEl.pause();
       } catch {}
@@ -524,7 +535,7 @@ class AudioEngine {
    * Lightweight resume helper when returning from Spotify / background tab / route change
    * without triggering exclusive HTML5 <audio> focus theft.
    */
-  public resumeIfNeeded(mode?: 'playback' | 'ambient') {
+  public resumeIfNeeded(mode?: 'playback' | 'ambient' | 'duck') {
     this.configureAudioSession(mode);
     if (this.audioCtx && this.audioCtx.state !== 'running') {
       this.audioCtx.resume().catch(() => {});
@@ -666,7 +677,7 @@ class AudioEngine {
    * Plays a 1-sample silent Web Audio buffer synchronously to immediately engage the
    * smartphone hardware audio output bus during the direct user gesture.
    */
-  public unlockAudio(sessionMode?: 'playback' | 'ambient') {
+  public unlockAudio(sessionMode?: 'playback' | 'ambient' | 'duck') {
     this.configureAudioSession(sessionMode);
     if (typeof window === 'undefined') return;
     try {
