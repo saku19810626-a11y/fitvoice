@@ -135,6 +135,12 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   };
 
   // Reset when routine or modal opens
+  // 外部音楽を下げるモード：実行中だけ下げ続け、一時停止・終了・閉じたら元に戻す
+  useEffect(() => {
+    audioEngine.setWorkoutActive(isOpen && !isPaused && phase !== 'finished');
+    return () => audioEngine.setWorkoutActive(false);
+  }, [isOpen, isPaused, phase]);
+
   useEffect(() => {
     if (!isOpen || !routine || routine.items.length === 0) return;
 
@@ -1038,7 +1044,28 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
           </button>
 
           {/* Compact iOS Music Coexistence / Silent-Bypass Toggle */}
-          <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
+          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
+            <button
+              type="button"
+              onClick={() => {
+                const updated = {
+                  ...voiceSettings,
+                  iosAudioSessionMode: 'duck' as const,
+                  audioSessionPreferenceExplicit: true,
+                };
+                onUpdateVoiceSettings?.(updated);
+                StorageService.saveVoiceSettings(updated);
+                audioEngine.unlockAudio('duck');
+              }}
+              className={`py-1.5 px-2 rounded-xl text-[10px] font-bold border transition-all ${
+                voiceSettings.iosAudioSessionMode === 'duck'
+                  ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300'
+                  : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700'
+              }`}
+            >
+              🔉 音楽を下げる
+            </button>
+
             <button
               type="button"
               onClick={() => {
