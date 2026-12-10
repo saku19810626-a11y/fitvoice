@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { SimpleVoiceSettings } from '../common/SimpleVoiceSettings';
 import {
   Volume2,
   VolumeX,
@@ -310,6 +311,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   return (
     <div className="space-y-6 max-w-lg mx-auto pb-28">
 
+      {/* かんたん設定（よく使う項目だけ） */}
+      <div className="bg-slate-900 rounded-3xl border border-emerald-500/30 p-5 space-y-4">
+        <h2 className="text-lg font-bold text-white">音声・音楽の設定</h2>
+        <SimpleVoiceSettings settings={settings} onChange={update} />
+      </div>
+
+      {/* くわしい設定（通常は触らなくてOK） */}
+      <details className="rounded-3xl border border-slate-800 bg-slate-900/40 p-4">
+        <summary className="cursor-pointer text-base font-bold text-slate-200 py-2">
+          くわしい設定（声の速さ・音楽バランスなど）
+        </summary>
+        <div className="space-y-6 mt-4">
       {/* 2. Smartphone Voice Guidance Section */}
       <div className="bg-gradient-to-br from-emerald-950/70 via-slate-900 to-slate-950 rounded-3xl border border-emerald-500/40 p-5 space-y-3.5 shadow-xl">
         <div className="flex items-start justify-between gap-3">
@@ -1202,6 +1215,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         )}
       </div>
 
+        </div>
+      </details>
+
+      {/* その他（読み仮名辞書・同期・アップデート・初期化） */}
+      <details className="rounded-3xl border border-slate-800 bg-slate-900/40 p-4">
+        <summary className="cursor-pointer text-base font-bold text-slate-200 py-2">
+          その他（読み仮名辞書・同期・アップデート・初期化）
+        </summary>
+        <div className="space-y-6 mt-4">
       {/* Phonetic Pronunciation & Custom Reading Dictionary Card */}
       <div className="bg-slate-900 rounded-3xl border border-slate-800 p-5 space-y-4 shadow-xl">
         <div className="flex items-center justify-between">
@@ -1576,6 +1598,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <span>最新の規定メニューと設定にリセット</span>
         </button>
       </div>
+
+        </div>
+      </details>
 
       {/* Reset In-app Confirmation Modal */}
       {showResetConfirm && (
