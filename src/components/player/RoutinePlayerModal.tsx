@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { SimpleVoiceSettings } from '../common/SimpleVoiceSettings';
 import {
   X,
   Play,
@@ -135,12 +136,6 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
   };
 
   // Reset when routine or modal opens
-  // 外部音楽を下げるモード：実行中だけ下げ続け、一時停止・終了・閉じたら元に戻す
-  useEffect(() => {
-    audioEngine.setWorkoutActive(isOpen && !isPaused && phase !== 'finished');
-    return () => audioEngine.setWorkoutActive(false);
-  }, [isOpen, isPaused, phase]);
-
   useEffect(() => {
     if (!isOpen || !routine || routine.items.length === 0) return;
 
@@ -942,77 +937,15 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
             </button>
           </div>
 
-          <div className="space-y-2">
-            <div className="text-sm font-bold text-slate-200">① 音楽の流し方</div>
-            {([
-              { mode: 'duck', title: '🔉 音楽を自動で下げる', desc: 'Spotifyなどを流したまま、トレーニング中は音楽を小さくしてカウントを聞きやすくします（おすすめ）' },
-              { mode: 'ambient', title: '🎵 音楽をそのまま流す', desc: '音楽の大きさは変えません' },
-              { mode: 'playback', title: '📱 マナーモードでも声を出す', desc: '音楽は止まります（音楽なしで使う時向け）' },
-            ] as const).map((opt) => {
-              const selected = (effectiveVoiceSettings.iosAudioSessionMode || 'ambient') === opt.mode;
-              return (
-                <button
-                  key={opt.mode}
-                  type="button"
-                  onClick={() => {
-                    const updated = {
-                      ...voiceSettings,
-                      iosAudioSessionMode: opt.mode,
-                      audioSessionPreferenceExplicit: true,
-                    };
-                    onUpdateVoiceSettings?.(updated);
-                    StorageService.saveVoiceSettings(updated);
-                    audioEngine.unlockAudio(opt.mode);
-                  }}
-                  className={`w-full text-left p-3 rounded-xl border-2 transition-all active:scale-[0.98] ${
-                    selected
-                      ? 'bg-emerald-500/15 border-emerald-500'
-                      : 'bg-slate-950/70 border-slate-800'
-                  }`}
-                >
-                  <div className={`text-base font-bold ${selected ? 'text-emerald-300' : 'text-slate-200'}`}>
-                    {selected ? '✓ ' : ''}{opt.title}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">{opt.desc}</div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="space-y-2">
-            <div className="text-sm font-bold text-slate-200">② カウントの声の大きさ</div>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { v: 1.0, label: '標準' },
-                { v: 1.2, label: '大きめ' },
-                { v: 1.5, label: '特大' },
-              ].map((chip) => (
-                <button
-                  key={chip.v}
-                  type="button"
-                  onClick={() => handleVolumeChange(chip.v)}
-                  className={`h-12 rounded-xl text-base font-bold transition-all active:scale-95 ${
-                    Math.abs(currentVoiceVolume - chip.v) < 0.06
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'bg-slate-950/70 text-slate-300 border border-slate-800'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                audioEngine.unlockAudio(effectiveVoiceSettings.iosAudioSessionMode || 'ambient');
-                audioEngine.testVoiceVolume(currentVoiceVolume, effectiveVoiceSettings);
-              }}
-              className="w-full h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-base font-bold flex items-center justify-center gap-2 active:scale-[0.98]"
-            >
-              <Volume2 className="w-5 h-5" />
-              <span>声を試し聞きする</span>
-            </button>
-          </div>
+          <SimpleVoiceSettings
+            settings={effectiveVoiceSettings}
+            onChange={(patch) => {
+              const updated = { ...voiceSettings, ...patch };
+              if (patch.speechVolume !== undefined) setCurrentVoiceVolume(patch.speechVolume);
+              onUpdateVoiceSettings?.(updated);
+              StorageService.saveVoiceSettings(updated);
+            }}
+          />
 
           <button
             type="button"
