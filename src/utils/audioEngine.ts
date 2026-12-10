@@ -520,7 +520,7 @@ class AudioEngine {
       try {
         // 'duck': トレーニング中は 'transient' にしてOSに外部音楽を下げてもらい、それ以外は 'ambient' に戻す
         const sessionType =
-          targetMode === 'duck' ? (this.workoutActive ? 'transient' : 'ambient') : targetMode;
+          targetMode === 'duck' ? 'ambient' : targetMode; // 'duck'は効果がなかったため通常の同時再生として扱う
         (navigator as any).audioSession.type = sessionType;
       } catch {}
     }
@@ -769,24 +769,37 @@ class AudioEngine {
   /**
    * Discovers the best available female Japanese voice on the device (Kyoko, Ayumi, Haruka, Chrome jab/jac)
    */
+  /** 声の品質の目安点（高品質・拡張・プレミアム版の音声を優先するため） */
+  private voiceQualityScore(v: SpeechSynthesisVoice): number {
+    const s = `${v.name} ${v.voiceURI}`.toLowerCase();
+    let score = 0;
+    if (/premium|プレミアム/.test(s)) score += 100;
+    if (/enhanced|拡張|高品質/.test(s)) score += 80;
+    if (/neural|natural|online|nanami/.test(s)) score += 70;
+    if (/siri/.test(s)) score += 60;
+    if (/google/.test(s)) score += 30;
+    if (/kyoko|o-ren|oren|ayumi|haruka|sayaka/.test(s)) score += 10;
+    return score;
+  }
+
   public findFemaleJapaneseVoice(voices?: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
     const list = voices || this.getAvailableVoices();
     const jaVoices = list.filter((v) => v.lang.startsWith('ja') || v.lang.includes('JP'));
-    const femaleKeywords = [
-      'kyoko', 'きょうこ', '京子',
-      'ayumi', 'あゆみ',
-      'haruka', 'はるか',
-      'sayaka', 'さやか',
-      'female', '女',
-      'jab', 'jac', 'jae', 'ja-jp-x-jab', 'ja-jp-x-jac', 'ja-jp-x-jae'
-    ];
-    for (const kw of femaleKeywords) {
-      const match = jaVoices.find(
-        (v) => v.name.toLowerCase().includes(kw) || v.voiceURI.toLowerCase().includes(kw)
-      );
-      if (match) return match;
+    if (jaVoices.length === 0) return null;
+    const maleRe = /otoya|hattori|ichiro|keita|takumi|male(?!.*female)|男/i;
+    const femaleRe = /kyoko|きょうこ|京子|o-ren|oren|ayumi|あゆみ|haruka|はるか|sayaka|さやか|nanami|female|女|jab|jac|jae/i;
+    let best: SpeechSynthesisVoice | null = null;
+    let bestScore = -1;
+    for (const v of jaVoices) {
+      const key = `${v.name} ${v.voiceURI}`;
+      if (maleRe.test(key) && !/female/i.test(key)) continue;
+      const score = this.voiceQualityScore(v) + (femaleRe.test(key) ? 20 : 0);
+      if (score > bestScore) {
+        best = v;
+        bestScore = score;
+      }
     }
-    return jaVoices[0] || null;
+    return best || jaVoices[0];
   }
 
   /**
@@ -855,8 +868,31 @@ class AudioEngine {
       // Dedicated loud & clear voice guidance bus with adjustable volume and booster (routed through master limiter)
       const voiceBus = this.audioCtx.createGain();
       voiceBus.gain.setValueAtTime(1.0, this.audioCtx.currentTime);
-      voiceBus.connect(this.masterCompressor);
       this.voiceGainNode = voiceBus;
+
+      // 音楽に埋もれにくい声に整える：低音をカット → 聞き取りに効く中高音を持ち上げ → 声の大小差をそろえて全体を大きく
+      const t0 = this.audioCtx.currentTime;
+      const voiceHp = this.audioCtx.createBiquadFilter();
+      voiceHp.type = 'highpass';
+      voiceHp.frequency.setValueAtTime(200, t0);
+      const voicePresence = this.audioCtx.createBiquadFilter();
+      voicePresence.type = 'peaking';
+      voicePresence.frequency.setValueAtTime(2800, t0);
+      voicePresence.Q.setValueAtTime(0.9, t0);
+      voicePresence.gain.setValueAtTime(5, t0);
+      const voiceComp = this.audioCtx.createDynamicsCompressor();
+      voiceComp.threshold.setValueAtTime(-22, t0);
+      voiceComp.knee.setValueAtTime(12, t0);
+      voiceComp.ratio.setValueAtTime(5, t0);
+      voiceComp.attack.setValueAtTime(0.003, t0);
+      voiceComp.release.setValueAtTime(0.12, t0);
+      const voiceMakeup = this.audioCtx.createGain();
+      voiceMakeup.gain.setValueAtTime(1.35, t0);
+      voiceBus.connect(voiceHp);
+      voiceHp.connect(voicePresence);
+      voicePresence.connect(voiceComp);
+      voiceComp.connect(voiceMakeup);
+      voiceMakeup.connect(this.masterCompressor);
 
       // Dedicated clean sound effects bus (routed through master compressor)
       const sfx = this.audioCtx.createGain();
@@ -1998,12 +2034,13 @@ class AudioEngine {
       // so they finish crisply in ~0.35s well before the 1-second interval elapses.
       const isShortCountdown = /^(さん|に|いち|[1-9]|10|3|2|1|スタート)[！!っ]?$/.test(text.trim());
       if (isShortCountdown) {
-        targetRate = Math.max(1.22, targetRate * 1.18);
+        // 数字は少し速めでも自然に聞こえる範囲に抑える（速すぎると機械的に聞こえるため）
+        targetRate = Math.min(1.2, Math.max(1.05, targetRate * 1.05));
       } else {
         // Exercise guidance & prep cues: brisk pace so speech concludes with ample margin before countdown starts
         const isPrepOrTransition = /(構え|次は|セット|秒|回|準備)/.test(text.trim());
         if (isPrepOrTransition) {
-          targetRate = Math.max(1.15, targetRate * 1.10);
+          targetRate = Math.max(1.0, Math.min(1.1, targetRate));
         }
       }
 
@@ -2017,9 +2054,6 @@ class AudioEngine {
       const speechVol = Math.max(0.2, Math.min(1.0, requestedVol));
       utterance.volume = speechVol;
 
-      if (requestedVol >= 1.2) {
-        utterance.pitch = Math.min(1.4, utterance.pitch * 1.05);
-      }
 
       // 2. Select optimal voice engine matching character identity
       const voices = this.getAvailableVoices();
