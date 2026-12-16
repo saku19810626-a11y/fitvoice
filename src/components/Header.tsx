@@ -42,9 +42,10 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header
-      className="sticky top-0 z-30 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-4 pb-2.5 flex items-center justify-between transition-all"
+      className="sticky top-0 z-30 bg-slate-950 border-b border-slate-800/80 px-3 sm:px-4 pb-2.5 flex items-center justify-between transition-all"
       style={{
-        paddingTop: 'max(env(safe-area-inset-top, 0px), 14px)',
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)',
+        paddingBottom: '10px',
       }}
     >
       {/* Zone 1: Brand title & FV Emblem */}
@@ -95,78 +96,36 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Zone 2: Actions */}
-      <div className="flex items-center gap-1 sm:gap-2">
+      {/* Zone 2: Actions（押しやすい大きさのボタンだけに整理） */}
+      <div className="flex items-center gap-2">
         {/* Offline connectivity indicator */}
         {isOffline && (
-          <span
-            className="text-[10px] font-bold text-amber-400 bg-amber-500/15 border border-amber-500/30 px-1.5 py-1 rounded-lg flex items-center gap-1 animate-pulse"
-            title="インターネット未接続ですが、タイマー・音声・全機能がオフラインで動作中です"
-          >
-            <WifiOff className="w-3 h-3 shrink-0" />
-            <span className="hidden sm:inline">オフライン</span>
+          <span className="text-xs font-bold text-amber-400 bg-amber-500/15 border border-amber-500/30 px-2 py-1.5 rounded-lg flex items-center gap-1">
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span>オフライン</span>
           </span>
-        )}
-
-        {/* Quick Timer Button */}
-        <button
-          onClick={onOpenQuickTimer}
-          className="text-xs font-semibold px-2 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 transition-colors flex items-center gap-1.5 whitespace-nowrap active:scale-95 border border-slate-700/80"
-          title="単発タイマー・回数読み上げ"
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="text-[11px] sm:text-xs">今すぐ計測</span>
-        </button>
-
-        {/* Voice Guide Button */}
-        {onOpenSmartphoneVoiceGuide && (
-          <button
-            onClick={onOpenSmartphoneVoiceGuide}
-            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-colors flex items-center gap-1 text-xs active:scale-95"
-            title="スマホでの音声ガイダンス・テスト"
-          >
-            <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden md:inline text-[11px]">音声ガイド</span>
-          </button>
         )}
 
         {/* Share to Phone Modal Button */}
         <button
           onClick={onOpenSharePhone}
-          className="p-1.5 sm:px-2 sm:py-1.5 rounded-xl bg-slate-850 hover:bg-slate-800 text-slate-300 border border-slate-750 transition-colors flex items-center gap-1 text-xs active:scale-95"
-          title="スマホアプリ化・共有"
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+          aria-label="スマホで開く"
         >
-          <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="hidden md:inline text-[11px]">スマホ</span>
+          <Smartphone className="w-5 h-5 text-emerald-400" />
         </button>
-
-        {/* Music & Voice Volume Balance Modal Button (Spotify/Apple Music 対応) */}
-        {onOpenVolumeModal && (
-          <button
-            onClick={onOpenVolumeModal}
-            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700/80 transition-colors flex items-center gap-1 text-xs active:scale-95"
-            title="スマートフォン音楽・音声ガイドの音量バランス調整 (Spotify/Apple Music対応)"
-          >
-            <Sliders className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="font-mono text-[10px] sm:text-[11px] font-bold text-emerald-300">
-              {Math.round((voiceSettings.speechVolume ?? 1.2) * 100)}%
-            </span>
-            <span className="hidden lg:inline text-[10px] text-slate-300 font-medium">音量</span>
-          </button>
-        )}
 
         {/* Voice On/Off Toggle Button */}
         <button
           onClick={toggleVoice}
-          className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-colors min-h-[34px] min-w-[34px] sm:min-h-[38px] flex items-center justify-center gap-1 active:scale-95 ${
+          className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors ${
             voiceSettings.enabled
-              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25'
-              : 'bg-slate-850 text-slate-400 border border-slate-750 hover:bg-slate-800'
+              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/25'
+              : 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700'
           }`}
-          title={voiceSettings.enabled ? `音声読み上げ ON (音量${Math.round((voiceSettings.speechVolume ?? 1.2) * 100)}%)` : '音声読み上げ OFF'}
-          aria-label="音声切り替え"
+          aria-label={voiceSettings.enabled ? '音声ガイド ON' : '音声ガイド OFF'}
         >
-          {voiceSettings.enabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          {voiceSettings.enabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
         </button>
       </div>
     </header>
