@@ -148,8 +148,8 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
     badge: '女性・クリア標準',
     gender: 'female',
     description: '聞き取りやすく落ち着いた丁寧なクリア標準女性ボイス',
-    speechRate: 1.05,
-    speechPitch: 1.05,
+    speechRate: 1.0,
+    speechPitch: 1.0,
     samplePhrase: '次はフロントプランク、15秒です。構えて、スタート！',
   },
   {
@@ -235,10 +235,9 @@ export const VOICE_CHARACTER_PRESETS: VoiceCharacterPreset[] = [
 ];
 
 export const getVoicePreset = (id?: string): VoiceCharacterPreset => {
-  return (
-    VOICE_CHARACTER_PRESETS.find((p) => p.id === id) ||
-    VOICE_CHARACTER_PRESETS[0]
-  );
+  // 男性声・女性声などの疑似的な声の切り替えは廃止し、常に標準の自然な声を使う
+  void id;
+  return VOICE_CHARACTER_PRESETS[0];
 };
 
 export function getCountdownPhrase(characterId: string | undefined, count: number): string {
