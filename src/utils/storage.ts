@@ -622,8 +622,9 @@ export class StorageService {
       if (!data) return DEFAULT_VOICE_SETTINGS;
       const parsed = JSON.parse(data);
       // Migrate to Web Audio zero-ducking voice guidance mode to eliminate smartphone music ducking
-      // 標準は音楽と一緒に確実に鳴る録音ボイス。「自然な声」は選んだ場合のみ使う
-      if (parsed.guidanceAudioMode !== 'tts_speech' && parsed.guidanceAudioMode !== 'chime_only') {
+      // 声は常に録音ボイス（Web Audio）。スマホの読み上げ機能は音楽を止めてしまうため使わない。
+      // 以前に「自然な声」を選んで保存されていても、ここで自動的に戻す。
+      if (parsed.guidanceAudioMode !== 'chime_only') {
         parsed.guidanceAudioMode = 'webaudio_voice';
       }
       parsed.voiceCharacter = 'natural';
