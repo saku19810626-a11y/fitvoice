@@ -517,60 +517,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </p>
         </div>
 
-        {/* 1. Voice Tone Selection (Simple 3 options: Standard, Male, Female) */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-300">
-              声の種類（トーン）
-            </label>
-            <span className="text-[10px] text-slate-400">タップですぐ切り替え＆試聴</span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={handleSetStandardTone}
-              className={`py-3 px-2 rounded-2xl text-center border transition-all active:scale-[0.98] ${
-                isStandardSelected
-                  ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
-                  : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-300'
-              }`}
-            >
-              <div className="text-base mb-1">🌟</div>
-              <div className="text-xs font-bold text-white">標準音声</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">クリア・標準</div>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSetMaleTone}
-              className={`py-3 px-2 rounded-2xl text-center border transition-all active:scale-[0.98] ${
-                isMaleSelected
-                  ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-sm ring-1 ring-cyan-500/40'
-                  : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-300'
-              }`}
-            >
-              <div className="text-base mb-1">👨</div>
-              <div className="text-xs font-bold text-white">男性声</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">低音・力強い</div>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSetFemaleTone}
-              className={`py-3 px-2 rounded-2xl text-center border transition-all active:scale-[0.98] ${
-                isFemaleSelected
-                  ? 'bg-pink-500/20 border-pink-500 text-white shadow-sm ring-1 ring-pink-500/40'
-                  : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 text-slate-300'
-              }`}
-            >
-              <div className="text-base mb-1">👩</div>
-              <div className="text-xs font-bold text-white">女性声</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">高音・明るい</div>
-            </button>
-          </div>
-        </div>
-
         {/* 2. Voice Selector from Device */}
         <div className="space-y-2 pt-1 border-t border-slate-800">
           <div className="flex items-center justify-between">
