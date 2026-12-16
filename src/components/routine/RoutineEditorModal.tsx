@@ -108,17 +108,31 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
 
   // Synchronize form state whenever isOpen or routine prop changes
-  // 編集画面を開いている間は背面のスクロールを固定（スマホでの表示のぶれ防止）
+  // 編集画面を開いている間は背面のページを完全に固定（iPhoneでスクロール時に画面がぶれるのを防ぐ）
+  // ※ iPhoneのSafariは overflow:hidden だけでは背面が動くため、position:fixed で固定する
   useEffect(() => {
     if (!isOpen) return;
     const { body, documentElement: html } = document;
-    const prevBody = body.style.overflow;
-    const prevHtml = html.style.overflow;
+    const scrollY = window.scrollY;
+    const prev = {
+      position: body.style.position,
+      top: body.style.top,
+      width: body.style.width,
+      overflow: body.style.overflow,
+      htmlOverflow: html.style.overflow,
+    };
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.width = '100%';
     body.style.overflow = 'hidden';
     html.style.overflow = 'hidden';
     return () => {
-      body.style.overflow = prevBody;
-      html.style.overflow = prevHtml;
+      body.style.position = prev.position;
+      body.style.top = prev.top;
+      body.style.width = prev.width;
+      body.style.overflow = prev.overflow;
+      html.style.overflow = prev.htmlOverflow;
+      window.scrollTo(0, scrollY);
     };
   }, [isOpen]);
 
@@ -216,7 +230,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
 
     // Auto-scroll and auto-focus the input
     setTimeout(() => {
-      bottomAnchorRef.current?.scrollIntoView({ behavior: 'smooth' });
+      bottomAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       const el = document.getElementById(`item-name-input-${newId}`) as HTMLInputElement | null;
       if (el) {
         el.focus();
@@ -550,7 +564,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-5" style={{ WebkitOverflowScrolling: 'touch' }}>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-5" style={{ WebkitOverflowScrolling: 'touch', transform: 'translateZ(0)', willChange: 'scroll-position' }}>
           {/* Routine Name & Description */}
           <div className="space-y-3 bg-slate-950/60 p-4 rounded-2xl border border-slate-850">
             <div>
@@ -631,29 +645,11 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                   <Volume2 className="w-3 h-3 text-emerald-400" />
                   <span>{isPlayingVoiceTest ? '再生中...' : '試聴'}</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowVoiceSection(!showVoiceSection)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[13px] font-bold border transition-all flex items-center gap-1 ${
-                    showVoiceSection
-                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-                      : 'bg-slate-800 hover:bg-slate-750 border-slate-700 text-slate-300'
-                  }`}
-                >
-                  <Sliders className="w-3 h-3 text-emerald-400" />
-                  <span>{showVoiceSection ? '閉じる' : '音声変更'}</span>
-                  <ChevronDown
-                    className={`w-3 h-3 transition-transform ${
-                      showVoiceSection ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
               </div>
             </div>
 
             {/* Expandable Voice Configuration Drawer */}
-            {showVoiceSection && (
+            {false && (
               <div className="pt-2 border-t border-slate-800 space-y-3.5 animate-in fade-in">
                 {/* Standard vs Custom Mode Switch */}
                 <div className="grid grid-cols-2 gap-2">
