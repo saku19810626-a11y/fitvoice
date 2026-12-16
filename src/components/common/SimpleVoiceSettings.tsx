@@ -54,6 +54,7 @@ function Chips<T extends number>(props: {
 
 export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settings, onChange }) => {
   const mode = settings.iosAudioSessionMode === 'playback' ? 'playback' : 'ambient';
+  const voiceKind = settings.guidanceAudioMode === 'tts_speech' ? 'tts_speech' : 'webaudio_voice';
   const volume = settings.speechVolume ?? 1.2;
   const prep = settings.prepCountdownSeconds ?? 5;
 
@@ -135,7 +136,23 @@ export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settin
       </div>
 
       <div className="space-y-2">
-        <div className="text-sm font-bold text-slate-200">③ 開始前のカウント</div>
+        <div className="text-sm font-bold text-slate-200">③ 声の種類</div>
+        <Choice
+          selected={voiceKind === 'webaudio_voice'}
+          title="🎙 標準ボイス"
+          desc="音楽と一緒でも確実に鳴ります（おすすめ）"
+          onClick={() => onChange({ guidanceAudioMode: 'webaudio_voice' })}
+        />
+        <Choice
+          selected={voiceKind === 'tts_speech'}
+          title="🗣 自然な声（お試し）"
+          desc="スマホの日本語音声を使います。音楽と一緒に鳴らない場合は標準ボイスに戻してください"
+          onClick={() => onChange({ guidanceAudioMode: 'tts_speech' })}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <div className="text-sm font-bold text-slate-200">④ 開始前のカウント</div>
         <Chips
           value={prep}
           items={[
