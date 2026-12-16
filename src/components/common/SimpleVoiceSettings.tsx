@@ -54,7 +54,6 @@ function Chips<T extends number>(props: {
 
 export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settings, onChange }) => {
   const mode = settings.iosAudioSessionMode === 'playback' ? 'playback' : 'ambient';
-  const voiceKind = settings.guidanceAudioMode === 'tts_speech' ? 'tts_speech' : 'webaudio_voice';
   const volume = settings.speechVolume ?? 1.2;
   const prep = settings.prepCountdownSeconds ?? 5;
 
@@ -136,23 +135,7 @@ export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settin
       </div>
 
       <div className="space-y-2">
-        <div className="text-sm font-bold text-slate-200">③ 声の種類</div>
-        <Choice
-          selected={voiceKind === 'webaudio_voice'}
-          title="🎙 標準ボイス"
-          desc="音楽と一緒でも確実に鳴ります（おすすめ）"
-          onClick={() => onChange({ guidanceAudioMode: 'webaudio_voice' })}
-        />
-        <Choice
-          selected={voiceKind === 'tts_speech'}
-          title="🗣 自然な声（お試し）"
-          desc="スマホの日本語音声を使います。音楽と一緒に鳴らない場合は標準ボイスに戻してください"
-          onClick={() => onChange({ guidanceAudioMode: 'tts_speech' })}
-        />
-      </div>
-
-      <div className="space-y-2">
-        <div className="text-sm font-bold text-slate-200">④ 開始前のカウント</div>
+        <div className="text-sm font-bold text-slate-200">③ 開始前のカウント</div>
         <Chips
           value={prep}
           items={[
@@ -163,6 +146,21 @@ export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settin
           onPick={(v) => onChange({ prepCountdownSeconds: v })}
         />
       </div>
+
+      <details className="rounded-xl border border-slate-800 p-3">
+        <summary className="cursor-pointer text-sm text-slate-400">診断情報（不具合調査用）</summary>
+        <div className="mt-2 space-y-1 text-xs text-slate-400 font-mono break-all">
+          <div>声の方式: {settings.guidanceAudioMode ?? '(未設定)'}</div>
+          <div>音楽の流し方(保存値): {settings.iosAudioSessionMode ?? '(未設定)'}</div>
+          <div>
+            iPhoneの音声セッション:{' '}
+            {typeof navigator !== 'undefined' && (navigator as any).audioSession
+              ? (navigator as any).audioSession.type
+              : '非対応'}
+          </div>
+          <div>音声エンジン: {audioEngine.isAudioRunning() ? '動作中' : '停止中'}</div>
+        </div>
+      </details>
     </div>
   );
 };
