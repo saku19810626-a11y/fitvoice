@@ -757,60 +757,6 @@ export const QuickTimerTab: React.FC<QuickTimerTabProps> = ({
               </div>
             </div>
 
-            {/* Quick 1-tap voice tones (displayed when voice is on) */}
-            {isVoiceOn && (
-              <div className="pt-2 border-t border-slate-800/80 flex items-center gap-1.5">
-                <span className="text-[10px] text-slate-400 font-semibold shrink-0">声の選択:</span>
-                <button
-                  type="button"
-                  onClick={() => handleSetTone('standard')}
-                  className={`h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0 transition-all border flex items-center gap-1 active:scale-95 ${
-                    isStandard
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-sm'
-                      : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
-                  }`}
-                >
-                  {isStandard && <Check className="w-3 h-3 stroke-[3]" />}
-                  <span>🌟 標準</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSetTone('male')}
-                  className={`h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0 transition-all border flex items-center gap-1 active:scale-95 ${
-                    isMale
-                      ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 shadow-sm'
-                      : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
-                  }`}
-                >
-                  {isMale && <Check className="w-3 h-3 stroke-[3]" />}
-                  <span>👨 男性声</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSetTone('female')}
-                  className={`h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0 transition-all border flex items-center gap-1 active:scale-95 ${
-                    isFemale
-                      ? 'bg-pink-500/20 text-pink-300 border-pink-500/40 shadow-sm'
-                      : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
-                  }`}
-                >
-                  {isFemale && <Check className="w-3 h-3 stroke-[3]" />}
-                  <span>👩 女性声</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsVoiceModalOpen(true)}
-                  className="h-7 px-2 rounded-lg text-[10px] font-bold text-slate-400 hover:text-cyan-300 bg-slate-950/60 border border-slate-800 hover:border-slate-750 flex items-center gap-0.5 ml-auto"
-                >
-                  <span>詳細...</span>
-                  <ChevronRight className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-
             {/* Quick Timer BGM Setting Row */}
             <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
               <div className="flex items-center gap-1.5 min-w-0">
