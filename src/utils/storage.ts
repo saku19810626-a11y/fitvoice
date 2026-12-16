@@ -353,7 +353,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   musicDuckingEnabled: false, // どんな時も音楽は完全一定音量（ダッキング無効）
   duckingAmount: 0.28,
   bgmConstantVolume: true, // FITVOICE起動中は常に完全一定音量モード（ゼロダッキング）
-  guidanceAudioMode: 'webaudio_voice', // Web Audio固定ボイス（Spotify等の音楽音量変動ゼロ・推奨）
+  guidanceAudioMode: 'tts_speech', // Web Audio固定ボイス（Spotify等の音楽音量変動ゼロ・推奨）
   announceExerciseNameInWebAudioMode: true, // 種目名（次はフロントプランク等）を確実に音声読み上げ
   iosAudioSessionMode: 'ambient', // Spotify/Apple Music同時再生優先（Bluetoothなしでも音楽と共存・標準）
   bgmMode: 'off',
@@ -622,13 +622,11 @@ export class StorageService {
       if (!data) return DEFAULT_VOICE_SETTINGS;
       const parsed = JSON.parse(data);
       // Migrate to Web Audio zero-ducking voice guidance mode to eliminate smartphone music ducking
-      if (
-        !parsed.guidanceAudioMode ||
-        parsed.guidanceAudioMode === 'tts_speech' ||
-        parsed.guidanceAudioMode === 'music_priority'
-      ) {
-        parsed.guidanceAudioMode = 'webaudio_voice';
+      // 声は「自然な声（スマホの音声）」に統一（チャイムのみの設定は維持）
+      if (parsed.guidanceAudioMode !== 'chime_only') {
+        parsed.guidanceAudioMode = 'tts_speech';
       }
+      parsed.voiceCharacter = 'natural';
       parsed.bgmConstantVolume = true;
       parsed.musicDuckingEnabled = false;
       if (parsed.announceExerciseNameInWebAudioMode === undefined) {
