@@ -147,20 +147,7 @@ export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settin
         />
       </div>
 
-      <details className="rounded-xl border border-slate-800 p-3">
-        <summary className="cursor-pointer text-sm text-slate-400">診断情報（不具合調査用）</summary>
-        <div className="mt-2 space-y-1 text-xs text-slate-400 font-mono break-all">
-          <div>声の方式: {settings.guidanceAudioMode ?? '(未設定)'}</div>
-          <div>音楽の流し方(保存値): {settings.iosAudioSessionMode ?? '(未設定)'}</div>
-          <div>
-            iPhoneの音声セッション:{' '}
-            {typeof navigator !== 'undefined' && (navigator as any).audioSession
-              ? (navigator as any).audioSession.type
-              : '非対応'}
-          </div>
-          <div>音声エンジン: {audioEngine.isAudioRunning() ? '動作中' : '停止中'}</div>
-        </div>
-      </details>
+      <div className="text-xs text-slate-500 text-center pt-1">音声: VOICEVOX:春日部つむぎ</div>
     </div>
   );
 };
