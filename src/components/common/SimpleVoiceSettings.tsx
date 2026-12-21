@@ -2,6 +2,7 @@ import React from 'react';
 import { Volume2 } from 'lucide-react';
 import { VoiceSettings } from '../../types';
 import { audioEngine } from '../../utils/audioEngine';
+import { VOICE_OPTIONS, resolveVoiceId } from '../../utils/voices';
 
 interface SimpleVoiceSettingsProps {
   settings: VoiceSettings;
@@ -54,6 +55,7 @@ function Chips<T extends number>(props: {
 
 export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settings, onChange }) => {
   const mode = settings.iosAudioSessionMode === 'playback' ? 'playback' : 'ambient';
+  const currentVoiceId = resolveVoiceId(null, settings.defaultVoiceId);
   const volume = settings.speechVolume ?? 1.2;
   const prep = settings.prepCountdownSeconds ?? 5;
 
@@ -135,7 +137,30 @@ export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settin
       </div>
 
       <div className="space-y-2">
-        <div className="text-sm font-bold text-slate-200">③ 開始前のカウント</div>
+        <div className="text-sm font-bold text-slate-200">③ 声の選択</div>
+        <div className="text-xs text-slate-400">タップすると、その声で試し聞きできます。</div>
+        <div className="grid grid-cols-1 gap-2">
+          {VOICE_OPTIONS.map((v) => (
+            <Choice
+              key={v.id}
+              selected={currentVoiceId === v.id}
+              title={v.name}
+              desc={v.desc}
+              onClick={() => {
+                onChange({ defaultVoiceId: v.id });
+                audioEngine.unlockAudio(mode);
+                audioEngine
+                  .setActiveVoice(v.id)
+                  .then(() => audioEngine.testVoiceVolume(volume, { ...settings, defaultVoiceId: v.id }))
+                  .catch(() => {});
+              }}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="text-sm font-bold text-slate-200">④ 開始前のカウント</div>
         <Chips
           value={prep}
           items={[
@@ -147,7 +172,7 @@ export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settin
         />
       </div>
 
-      <div className="text-xs text-slate-500 text-center pt-1">音声: VOICEVOX:春日部つむぎ</div>
+      <div className="text-xs text-slate-500 text-center pt-1">音声: VOICEVOX:四国めたん / 玄野武宏 / No.7 / WhiteCUL / ぞん子 / 雀松朱司</div>
     </div>
   );
 };
