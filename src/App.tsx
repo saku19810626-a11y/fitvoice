@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { resolveVoiceId } from './utils/voices';
 import { Header } from './components/Header';
 import { BottomNav, TabType } from './components/BottomNav';
 import { RoutineList } from './components/routine/RoutineList';
@@ -20,6 +21,11 @@ export default function App() {
   // Routines & Voice settings state
   const [routines, setRoutines] = useState<CustomRoutine[]>([]);
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(StorageService.getVoiceSettings());
+
+  // 音声設定で選んだ声を、アプリ全体の標準の声として読み込む
+  useEffect(() => {
+    audioEngine.setActiveVoice(resolveVoiceId(null, voiceSettings.defaultVoiceId)).catch(() => {});
+  }, [voiceSettings.defaultVoiceId]);
 
   // Cloud Sync state
   const [syncKey, setSyncKey] = useState<string>(getOrCreateSyncKey());
