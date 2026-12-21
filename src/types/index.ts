@@ -33,6 +33,7 @@ export interface CustomRoutine {
   items: RoutineExerciseItem[];
   createdAt: number;
   updatedAt?: number; // 最終更新日時 (ミリ秒タイムスタンプ)
+  voiceId?: string; // このメニューで使う声（未設定＝音声設定で選んだ声）
   voice?: RoutineVoiceOverride; // トレーニングごとの個別音声設定
 }
 
@@ -53,6 +54,7 @@ export interface VoiceSettings {
   announceNextExerciseInRest?: boolean; // 休憩中に次の種目名を読み上げる (デフォルト: true)
   voiceCharacter?: string; // 音声キャラクタープリセット (natural | energetic | calm | cheerful | strict | cyber)
   defaultSideSwitchSeconds?: number; // 左右・前後交代の基本移行秒数 (デフォルト: 5秒)
+  defaultVoiceId?: string; // 声の選択（既定の声）
   prepCountdownSeconds?: number; // 種目開始前の準備・構え秒数 (デフォルト: 5秒)
   soundEffects: boolean; // Beep / chime alerts
   soundVolume: number;
