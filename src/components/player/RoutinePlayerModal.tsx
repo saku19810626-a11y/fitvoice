@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { resolveVoiceId } from '../../utils/voices';
 import { SimpleVoiceSettings } from '../common/SimpleVoiceSettings';
 import {
   X,
@@ -135,9 +136,19 @@ export const RoutinePlayerModal: React.FC<RoutinePlayerModalProps> = ({
     }
   };
 
+  // 閉じたら、音声設定で選んだ声に戻す（単発タイマーなどで使うため）
+  useEffect(() => {
+    if (!isOpen) {
+      audioEngine.setActiveVoice(resolveVoiceId(null, voiceSettings.defaultVoiceId)).catch(() => {});
+    }
+  }, [isOpen, voiceSettings.defaultVoiceId]);
+
   // Reset when routine or modal opens
   useEffect(() => {
     if (!isOpen || !routine || routine.items.length === 0) return;
+
+    // メニューに合った声に切り替える（おまかせの場合はメニュー名から自動で選ぶ）
+    audioEngine.setActiveVoice(resolveVoiceId(routine, voiceSettings.defaultVoiceId)).catch(() => {});
 
     const sessionMode = effectiveVoiceSettings.iosAudioSessionMode || 'ambient';
     audioEngine.setAudioSessionMode(sessionMode);
