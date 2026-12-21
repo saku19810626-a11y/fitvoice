@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { VOICE_OPTIONS } from '../../utils/voices';
 import {
   X,
   Plus,
@@ -75,6 +76,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
   voiceSettings,
 }) => {
   const [name, setName] = useState('');
+  const [voiceId, setVoiceId] = useState<string>('auto');
   const [description, setDescription] = useState('');
   const [items, setItems] = useState<RoutineExerciseItem[]>([]);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -147,6 +149,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
 
       if (routine) {
         setName(routine.name);
+        setVoiceId(routine.voiceId || 'auto');
         setDescription(routine.description || '');
         setItems(
           (routine.items || []).map((it) => ({
@@ -178,6 +181,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
         }
       } else {
         setName('');
+      setVoiceId('auto');
         setDescription('');
         setUseCustomVoice(false);
         setVoiceCharacter(voiceSettings?.voiceCharacter || 'natural');
@@ -435,6 +439,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
       id: routine?.id || `routine-${now}`,
       name: cleanName,
       description: description.trim() || undefined,
+      voiceId: voiceId === 'auto' ? undefined : voiceId,
       createdAt: routine?.createdAt || now,
       updatedAt: now,
       items: cleanedItems,
@@ -590,6 +595,28 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                   <span>⚠</span> {validationError}
                 </p>
               )}
+            </div>
+
+            <div>
+              <label className="text-sm font-semibold text-slate-300 block mb-2">声</label>
+              <div className="grid grid-cols-2 gap-2">
+                {[{ id: 'auto', name: 'おまかせ', desc: '音声設定で選んだ声' }, ...VOICE_OPTIONS].map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setVoiceId(v.id)}
+                    className={`text-left p-2.5 rounded-xl border-2 transition-all active:scale-[0.98] ${
+                      voiceId === v.id ? 'bg-emerald-500/15 border-emerald-500' : 'bg-slate-900 border-slate-800'
+                    }`}
+                  >
+                    <div className={`text-sm font-bold ${voiceId === v.id ? 'text-emerald-300' : 'text-slate-200'}`}>
+                      {voiceId === v.id ? '✓ ' : ''}
+                      {v.name}
+                    </div>
+                    <div className="text-xs text-slate-400 mt-0.5">{v.desc}</div>
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div>
