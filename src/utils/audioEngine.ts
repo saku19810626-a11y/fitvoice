@@ -1,6 +1,7 @@
 import { VoiceSettings, RoutineVoiceOverride, BgmMode } from '../types';
 import { StorageService } from './storage';
 import { VOICE_AUDIO_CLIPS_B64 } from './audioVoiceClips';
+import { VOICE_OPTIONS, DEFAULT_VOICE_ID } from './voices';
 
 // Built-in phonetic pronunciation dictionary for exercise, fitness, and anatomical terminology
 export const BUILTIN_PHONETIC_DICTIONARY: Record<string, string> = {
@@ -624,6 +625,23 @@ class AudioEngine {
   }
 
   private isPreloadingClips = false;
+  private activeVoiceId: string = DEFAULT_VOICE_ID;
+  private voiceSwitchToken = 0;
+
+  /** 声（音声クリップのセット）を切り替える。メニューを開始する前に呼ぶ */
+  public async setActiveVoice(voiceId: string): Promise<void> {
+    if (voiceId === this.activeVoiceId) return;
+    const opt = VOICE_OPTIONS.find((v) => v.id === voiceId) || VOICE_OPTIONS[0];
+    const token = ++this.voiceSwitchToken;
+    const clips = await opt.load();
+    if (token !== this.voiceSwitchToken) return; // 後から別の切替が来た場合は破棄
+    for (const k of Object.keys(VOICE_AUDIO_CLIPS_B64)) delete VOICE_AUDIO_CLIPS_B64[k];
+    Object.assign(VOICE_AUDIO_CLIPS_B64, clips);
+    this.voiceClipBuffers.clear();
+    this.isPreloadingClips = false;
+    this.activeVoiceId = opt.id;
+    void this.preloadEssentialVoiceClips();
+  }
 
   /**
    * Pre-decodes essential workout clips into memory (voiceClipBuffers)
