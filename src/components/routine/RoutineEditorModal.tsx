@@ -510,7 +510,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => addItem('time')}
-                className="h-12 px-2 justify-center rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-sm font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm"
+                className="h-12 px-2 justify-center rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-sm font-bold flex items-center gap-1 transition-colors shadow-sm"
               >
                 <Plus className="w-4 h-4 stroke-[3]" />
                 <span>時間で追加</span>
@@ -519,7 +519,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => addItem('reps')}
-                className="h-12 px-2 justify-center rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-sm font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm"
+                className="h-12 px-2 justify-center rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-sm font-bold flex items-center gap-1 transition-colors shadow-sm"
               >
                 <Plus className="w-4 h-4 stroke-[3]" />
                 <span>回数で追加</span>
@@ -528,7 +528,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowTemplates(!showTemplates)}
-                className={`h-12 px-2 justify-center rounded-xl text-sm font-semibold flex items-center gap-1 border transition-all ${
+                className={`h-12 px-2 justify-center rounded-xl text-sm font-semibold flex items-center gap-1 border transition-colors ${
                   showTemplates
                     ? 'bg-amber-500/25 border-amber-500/50 text-amber-300'
                     : 'bg-slate-800/80 hover:bg-slate-800 text-slate-300 border-slate-700'
@@ -554,7 +554,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                     type="button"
                     key={tmpl.name}
                     onClick={() => addFromTemplate(tmpl)}
-                    className="shrink-0 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-750 text-slate-200 text-xs font-medium flex items-center gap-1 active:scale-95 transition-transform"
+                    className="shrink-0 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-750 text-slate-200 text-xs font-medium flex items-center gap-1 transition-transform"
                   >
                     <Plus className="w-3 h-3 text-emerald-400" />
                     <span>{tmpl.name}</span>
@@ -569,7 +569,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-5" style={{ WebkitOverflowScrolling: 'touch', transform: 'translateZ(0)', willChange: 'scroll-position' }}>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-none p-4 sm:p-5 space-y-5" style={{ WebkitOverflowScrolling: 'touch', overscrollBehaviorY: 'none' }}>
           {/* Routine Name & Description */}
           <div className="space-y-3 bg-slate-950/60 p-4 rounded-2xl border border-slate-850">
             <div>
@@ -605,7 +605,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                     key={v.id}
                     type="button"
                     onClick={() => setVoiceId(v.id)}
-                    className={`text-left p-2.5 rounded-xl border-2 transition-all active:scale-[0.98] ${
+                    className={`text-left p-2.5 rounded-xl border-2 transition-colors ${
                       voiceId === v.id ? 'bg-emerald-500/15 border-emerald-500' : 'bg-slate-900 border-slate-800'
                     }`}
                   >
@@ -666,7 +666,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                   type="button"
                   onClick={() => handleTestRoutineVoice()}
                   disabled={isPlayingVoiceTest}
-                  className="px-3 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 text-[13px] font-bold flex items-center gap-1 active:scale-95 transition-all"
+                  className="px-3 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700 text-[13px] font-bold flex items-center gap-1 transition-colors"
                   title="音声を試聴"
                 >
                   <Volume2 className="w-3 h-3 text-emerald-400" />
@@ -683,7 +683,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setUseCustomVoice(false)}
-                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                    className={`p-2.5 rounded-xl border text-left transition-colors ${
                       !useCustomVoice
                         ? 'bg-emerald-500/15 border-emerald-500/60 shadow-sm'
                         : 'bg-slate-900/60 border-slate-800 hover:border-slate-750'
@@ -703,7 +703,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setUseCustomVoice(true)}
-                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                    className={`p-2.5 rounded-xl border text-left transition-colors ${
                       useCustomVoice
                         ? 'bg-emerald-500/15 border-emerald-500/60 shadow-sm'
                         : 'bg-slate-900/60 border-slate-800 hover:border-slate-750'
@@ -731,7 +731,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                     <button
                       type="button"
                       onClick={handleSelectStandard}
-                      className={`p-2.5 rounded-xl text-center border transition-all active:scale-[0.98] ${
+                      className={`p-2.5 rounded-xl text-center border transition-colors ${
                         useCustomVoice && isStandardSelected
                           ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/40'
                           : 'bg-slate-900/70 border-slate-800 hover:border-slate-750 text-slate-300'
@@ -750,7 +750,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                     <button
                       type="button"
                       onClick={handleSelectMale}
-                      className={`p-2.5 rounded-xl text-center border transition-all active:scale-[0.98] ${
+                      className={`p-2.5 rounded-xl text-center border transition-colors ${
                         useCustomVoice && isMaleSelected
                           ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-sm ring-1 ring-cyan-500/40'
                           : 'bg-slate-900/70 border-slate-800 hover:border-slate-750 text-slate-300'
@@ -769,7 +769,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                     <button
                       type="button"
                       onClick={handleSelectFemale}
-                      className={`p-2.5 rounded-xl text-center border transition-all active:scale-[0.98] ${
+                      className={`p-2.5 rounded-xl text-center border transition-colors ${
                         useCustomVoice && isFemaleSelected
                           ? 'bg-pink-500/20 border-pink-500 text-white shadow-sm ring-1 ring-pink-500/40'
                           : 'bg-slate-900/70 border-slate-800 hover:border-slate-750 text-slate-300'
@@ -910,7 +910,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                         type="button"
                         disabled={idx === 0}
                         onClick={() => moveItem(idx, 'up')}
-                        className="p-2.5 text-slate-400 hover:text-white disabled:opacity-20 rounded hover:bg-slate-800 active:scale-95"
+                        className="p-2.5 text-slate-400 hover:text-white disabled:opacity-20 rounded hover:bg-slate-800"
                         title="上に移動"
                       >
                         <MoveUp className="w-3.5 h-3.5" />
@@ -919,7 +919,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                         type="button"
                         disabled={idx === items.length - 1}
                         onClick={() => moveItem(idx, 'down')}
-                        className="p-2.5 text-slate-400 hover:text-white disabled:opacity-20 rounded hover:bg-slate-800 active:scale-95"
+                        className="p-2.5 text-slate-400 hover:text-white disabled:opacity-20 rounded hover:bg-slate-800"
                         title="下に移動"
                       >
                         <MoveDown className="w-3.5 h-3.5" />
@@ -927,7 +927,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                       <button
                         type="button"
                         onClick={() => removeItem(idx)}
-                        className="p-2.5 text-slate-500 hover:text-red-400 rounded hover:bg-slate-800 ml-1 active:scale-95"
+                        className="p-2.5 text-slate-500 hover:text-red-400 rounded hover:bg-slate-800 ml-1"
                         title="この種目を削除"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -962,7 +962,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                         <button
                           type="button"
                           onClick={() => updateItem(idx, { sets: Math.max(1, (item.sets || 1) - 1) })}
-                          className="w-10 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 flex items-center justify-center text-slate-300 font-bold"
+                          className="w-10 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 font-bold"
                           title="1セット減らす"
                         >
                           -
@@ -984,7 +984,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                         <button
                           type="button"
                           onClick={() => updateItem(idx, { sets: Math.min(10, (item.sets || 1) + 1) })}
-                          className="w-10 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 flex items-center justify-center text-slate-300 font-bold"
+                          className="w-10 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 font-bold"
                           title="1セット増やす"
                         >
                           +
@@ -997,7 +997,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                             key={s}
                             type="button"
                             onClick={() => updateItem(idx, { sets: s })}
-                            className={`flex-1 h-5 rounded text-[13px] font-bold transition-all border ${
+                            className={`flex-1 h-5 rounded text-[13px] font-bold transition-colors border ${
                               (item.sets || 1) === s
                                 ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm'
                                 : 'bg-slate-950/70 hover:bg-slate-800 text-slate-400 border-slate-750'
@@ -1102,7 +1102,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                               type="button"
                               key={pace}
                               onClick={() => updateItem(idx, { secondsPerRep: pace })}
-                              className={`flex-1 h-7 rounded-lg text-xs font-bold transition-all ${
+                              className={`flex-1 h-7 rounded-lg text-xs font-bold transition-colors ${
                                 isSelected
                                   ? 'bg-cyan-500 text-slate-950 shadow-sm'
                                   : 'bg-slate-950/80 hover:bg-slate-800 text-slate-400'
@@ -1193,7 +1193,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                               type="button"
                               key={sec}
                               onClick={() => updateItem(idx, { sideSwitchSeconds: sec })}
-                              className={`flex-1 h-7 rounded-lg text-xs font-bold transition-all ${
+                              className={`flex-1 h-7 rounded-lg text-xs font-bold transition-colors ${
                                 isSelected
                                   ? 'bg-amber-400 text-slate-950 shadow-sm'
                                   : 'bg-slate-950/80 hover:bg-slate-800 text-slate-400'
@@ -1259,7 +1259,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                             const next = Math.max(0, current - 1);
                             updateItem(idx, { intervalToNextSeconds: next });
                           }}
-                          className="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-bold flex items-center justify-center border border-slate-700"
+                          className="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center border border-slate-700"
                           title="1秒短くする"
                         >
                           -1s
@@ -1273,7 +1273,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                               key={sec}
                               type="button"
                               onClick={() => updateItem(idx, { intervalToNextSeconds: sec })}
-                              className={`h-10 px-3 rounded-lg text-xs font-bold transition-all border ${
+                              className={`h-10 px-3 rounded-lg text-xs font-bold transition-colors border ${
                                 isSelected
                                   ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm shadow-emerald-500/20'
                                   : 'bg-slate-950/80 hover:bg-slate-800 text-slate-400 border-slate-750'
@@ -1291,7 +1291,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                             const next = Math.min(180, current + 1);
                             updateItem(idx, { intervalToNextSeconds: next });
                           }}
-                          className="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-bold flex items-center justify-center border border-slate-700"
+                          className="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center border border-slate-700"
                           title="1秒長くする"
                         >
                           +1s
@@ -1300,7 +1300,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
                         <button
                           type="button"
                           onClick={() => openIntervalPicker(idx)}
-                          className="h-10 px-3 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold active:scale-95 transition-all flex items-center gap-1 font-mono"
+                          className="h-10 px-3 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition-colors flex items-center gap-1 font-mono"
                           title="ピッカーで秒数を選択"
                         >
                           <span>{item.intervalToNextSeconds ?? item.restSeconds ?? 5}秒</span>
@@ -1319,7 +1319,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => addItem('time')}
-                className="flex-1 py-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-850 text-emerald-400 border border-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                className="flex-1 py-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-850 text-emerald-400 border border-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-transform"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>時間キープ種目を追加</span>
@@ -1327,7 +1327,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => addItem('reps')}
-                className="flex-1 py-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-850 text-cyan-400 border border-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                className="flex-1 py-2.5 rounded-xl bg-slate-950/80 hover:bg-slate-850 text-cyan-400 border border-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-transform"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>回数カウント種目を追加</span>
@@ -1366,7 +1366,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
               type="button"
               onClick={() => handleSaveSubmit()}
               disabled={items.length === 0}
-              className="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-base disabled:opacity-50 shadow-md shadow-emerald-500/20 active:scale-95 transition-transform"
+              className="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-base disabled:opacity-50 shadow-md shadow-emerald-500/20 transition-transform"
             >
               このメニューを保存
             </button>
@@ -1406,7 +1406,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
               <button
                 type="button"
                 onClick={handleDeleteRoutineClick}
-                className="h-11 rounded-xl bg-red-500 hover:bg-red-400 text-white font-bold text-xs flex items-center justify-center shadow-lg shadow-red-500/20 transition-transform active:scale-95"
+                className="h-11 rounded-xl bg-red-500 hover:bg-red-400 text-white font-bold text-xs flex items-center justify-center shadow-lg shadow-red-500/20 transition-transform"
               >
                 削除する
               </button>
