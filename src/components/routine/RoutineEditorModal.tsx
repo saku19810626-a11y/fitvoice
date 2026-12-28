@@ -474,7 +474,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
     >
-      <div className="w-full max-w-lg h-full sm:h-auto sm:max-h-[95vh] flex flex-col bg-slate-900 sm:border border-slate-800 rounded-none sm:rounded-3xl overflow-hidden shadow-2xl">
+      <div className="w-full max-w-lg h-full sm:h-auto sm:max-h-[95vh] overflow-x-hidden flex flex-col bg-slate-900 sm:border border-slate-800 rounded-none sm:rounded-3xl overflow-hidden shadow-2xl">
         {/* Modal Header */}
         <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0 bg-slate-900">
           <div>
@@ -569,7 +569,7 @@ export const RoutineEditorModal: React.FC<RoutineEditorModalProps> = ({
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-none p-4 sm:p-5 space-y-5" style={{ WebkitOverflowScrolling: 'touch', overscrollBehaviorY: 'none' }}>
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-none p-4 sm:p-5 space-y-5" style={{ WebkitOverflowScrolling: 'touch', overscrollBehaviorY: 'none', touchAction: 'pan-y' }}>
           {/* Routine Name & Description */}
           <div className="space-y-3 bg-slate-950/60 p-4 rounded-2xl border border-slate-850">
             <div>
