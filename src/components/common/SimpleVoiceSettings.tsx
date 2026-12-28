@@ -126,8 +126,8 @@ export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settin
         <button
           type="button"
           onClick={() => {
-            audioEngine.unlockAudio(mode);
-            audioEngine.testVoiceVolume(volume, settings);
+            audioEngine.setMasterVoiceVolume(volume);
+            audioEngine.previewVoice(currentVoiceId, settings).catch(() => {});
           }}
           className="w-full h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-base font-bold flex items-center justify-center gap-2 active:scale-[0.98]"
         >
@@ -148,11 +148,7 @@ export const SimpleVoiceSettings: React.FC<SimpleVoiceSettingsProps> = ({ settin
               desc={v.desc}
               onClick={() => {
                 onChange({ defaultVoiceId: v.id });
-                audioEngine.unlockAudio(mode);
-                audioEngine
-                  .setActiveVoice(v.id)
-                  .then(() => audioEngine.testVoiceVolume(volume, { ...settings, defaultVoiceId: v.id }))
-                  .catch(() => {});
+                audioEngine.previewVoice(v.id, { ...settings, defaultVoiceId: v.id }).catch(() => {});
               }}
             />
           ))}
