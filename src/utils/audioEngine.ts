@@ -626,21 +626,46 @@ class AudioEngine {
 
   private isPreloadingClips = false;
   private activeVoiceId: string = DEFAULT_VOICE_ID;
-  private voiceSwitchToken = 0;
+  private targetVoiceId: string = DEFAULT_VOICE_ID;
+  private voiceLoadPromise: Promise<void> = Promise.resolve();
 
-  /** 声（音声クリップのセット）を切り替える。メニューを開始する前に呼ぶ */
-  public async setActiveVoice(voiceId: string): Promise<void> {
-    if (voiceId === this.activeVoiceId) return;
+  /**
+   * 声（音声クリップのセット）を切り替える。メニューを開始する前に呼ぶ。
+   * 返ってくる Promise は、切り替えが終わったときに完了する（同じ声を何度呼んでも安全）。
+   */
+  public setActiveVoice(voiceId: string): Promise<void> {
     const opt = VOICE_OPTIONS.find((v) => v.id === voiceId) || VOICE_OPTIONS[0];
-    const token = ++this.voiceSwitchToken;
-    const clips = await opt.load();
-    if (token !== this.voiceSwitchToken) return; // 後から別の切替が来た場合は破棄
-    for (const k of Object.keys(VOICE_AUDIO_CLIPS_B64)) delete VOICE_AUDIO_CLIPS_B64[k];
-    Object.assign(VOICE_AUDIO_CLIPS_B64, clips);
-    this.voiceClipBuffers.clear();
-    this.isPreloadingClips = false;
-    this.activeVoiceId = opt.id;
-    void this.preloadEssentialVoiceClips();
+    if (opt.id === this.targetVoiceId) return this.voiceLoadPromise;
+    this.targetVoiceId = opt.id;
+    this.voiceLoadPromise = this.voiceLoadPromise
+      .then(async () => {
+        if (this.activeVoiceId === opt.id) return;
+        const clips = await opt.load();
+        if (this.targetVoiceId !== opt.id) return; // 後から別の声が指定された場合は切り替えない
+        for (const k of Object.keys(VOICE_AUDIO_CLIPS_B64)) delete VOICE_AUDIO_CLIPS_B64[k];
+        Object.assign(VOICE_AUDIO_CLIPS_B64, clips);
+        this.voiceClipBuffers.clear();
+        this.isPreloadingClips = false;
+        this.activeVoiceId = opt.id;
+        void this.preloadEssentialVoiceClips();
+      })
+      .catch(() => {
+        // 読み込みに失敗した場合は、いまの声のまま続ける
+        this.targetVoiceId = this.activeVoiceId;
+      });
+    return this.voiceLoadPromise;
+  }
+
+  /** 選んだ声で、短い例文（次は、スクワット、二十回、構えて、スタート）を鳴らして試し聞きする */
+  public async previewVoice(voiceId: string, settings?: VoiceSettings): Promise<void> {
+    this.unlockAudio(settings?.iosAudioSessionMode || 'ambient');
+    await this.setActiveVoice(voiceId);
+    const keys = ['next_is', 'ex_スクワット', 'rep_20', 'ready', 'start'];
+    let first = true;
+    for (const k of keys) {
+      await this.playVoiceClip(k, 1.0, settings, first);
+      first = false;
+    }
   }
 
   /**
